@@ -115,6 +115,8 @@
         .leaflet-control-geocoder-alternatives li:hover, .leaflet-control-geocoder-selected { background-color: #87b025 !important; color: #ffffff !important; }
         /* Credit for the search data under the results, faint like the sidebar hints so it does not pull focus from them. */
         .leaflet-control-geocoder-alternatives::after { content: "Search: Photon · Nominatim · © OpenStreetMap contributors"; display: block; padding: 5px 14px 6px; font-size: 10px; font-style: italic; color: #999; border-top: 1px solid #eee; }
+        /* MapTiler logo (required for free MapTiler keys), at the bottom to the left of the attribution. */
+        .leaflet-control.maptiler-logo { position: absolute; bottom: 0; margin: 0 !important; line-height: 0; clear: none; }
 
         .leaflet-control-draw { margin-bottom: 0 !important; }
         .leaflet-draw-toolbar { margin-top: -1px !important; background: #2a2a2a !important; border: 1px solid #444 !important; border-radius: 0 !important; overflow: hidden; }
@@ -705,7 +707,7 @@
         function getMaptilerKey() { const el = document.getElementById('maptilerKey'); return el ? el.value.trim() : ''; }
         function buildMaptilerLayer(mapType) {
             const s = getMaptilerStyle(mapType), key = getMaptilerKey();
-            return L.tileLayer(`https://api.maptiler.com/maps/${s.style}/{z}/{x}/{y}.${s.ext}?key=${key}`, { maxZoom: 20, crossOrigin: true, attribution: maptilerAttribution });
+            return L.tileLayer(`https://api.maptiler.com/maps/${s.style}/{z}/{x}/{y}.${s.ext}?key=${key}`, { maxZoom: 20, crossOrigin: true, attribution: maptilerAttribution, maptilerLogo: true });
         }
         /* The MapTiler key is stored on its own so it persists regardless of Remember Settings and survives Restore Settings. */
         function loadMaptilerKey() { const saved = localStorage.getItem('maptilerKey'); if (saved) { const el = document.getElementById('maptilerKey'); if (el) el.value = saved; } }
@@ -997,6 +999,38 @@
                 return askPhoton(query, ctx);
             }
         };
+
+        /*
+         * MapTiler logo: MapTiler requires it on maps shown with a free key (linked to maptiler.com), in addition to the
+         * text attribution. Shown while a MapTiler layer is on the map, at the bottom, to the left of the attribution
+         * (owner's choice; MapTiler's own SDK also allows the bottom-right corner).
+         */
+        const MaptilerLogoControl = L.Control.extend({
+            options: { position: 'bottomright' },
+            onAdd() {
+                const link = L.DomUtil.create('a', 'maptiler-logo');
+                link.href = 'https://www.maptiler.com';
+                link.target = '_blank';
+                link.rel = 'noopener';
+                link.innerHTML = '<img src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler logo" width="67" height="20">';
+                L.DomEvent.disableClickPropagation(link);
+                return link;
+            }
+        });
+        const maptilerLogo = new MaptilerLogoControl();
+        function placeMaptilerLogo() {
+            const box = maptilerLogo.getContainer();
+            if (box) box.style.right = (map.attributionControl.getContainer().offsetWidth + 6) + 'px';
+        }
+        function updateMaptilerLogo() {
+            let shown = false;
+            map.eachLayer(l => { if (l.options && l.options.maptilerLogo) shown = true; });
+            if (shown && !maptilerLogo._map) { maptilerLogo.addTo(map); placeMaptilerLogo(); }
+            else if (!shown && maptilerLogo._map) maptilerLogo.remove();
+        }
+        map.on('layeradd layerremove', updateMaptilerLogo);
+        new ResizeObserver(placeMaptilerLogo).observe(map.attributionControl.getContainer());
+        updateMaptilerLogo();
 
         /* Register core Leaflet controls: search, scale, rectangle drawing, units, and location. */
         const geocoder = L.Control.geocoder({ geocoder: searchGeocoder, defaultMarkGeocode: false, showUniqueResult: false, position: 'topleft', placeholder: "SEARCH" }).on('markgeocode', e => map.fitBounds(e.geocode.bbox)).addTo(map);
