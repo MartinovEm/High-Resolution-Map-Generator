@@ -11,8 +11,8 @@
 
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.css" />
-    <script src="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder@42.0.0/dist/Control.Geocoder.css" />
+    <script src="https://unpkg.com/leaflet-control-geocoder@42.0.0/dist/Control.Geocoder.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
 
@@ -41,6 +41,8 @@
         .label { font-size: 12px; text-transform: uppercase; color: #aaa; margin-bottom: 5px; font-weight: bold; }
         #controls select, #controls input { width: 100%; padding: 10px; font-size: 14px; border-radius: 4px; border: 1px solid #444; background: #2a2a2a; color: #fff; box-sizing: border-box; outline: none; transition: border 0.3s; }
         #controls select:focus, #controls input:focus { border-color: #87b025; }
+        /* Dark scrollbars that match the sidebar instead of the browser's light default. */
+        #controls, #logArea { scrollbar-color: #555 #1e1e1e; }
         /* Hide the MapTiler key on screen without making it a password field, which browsers would offer to save or autofill. */
         #maptilerKey { -webkit-text-security: disc; }
 
@@ -103,11 +105,16 @@
          * Re-enable together with the matching HTML block and JS update block below.
          */
         .leaflet-control-geocoder { background: #333 !important; border: 2px solid #87b025 !important; border-radius: 4px !important; transition: border-color 0.3s; z-index: 2000 !important; }
+        /* The library's in-box message is replaced by a note in the dropdown (showSearchNote). */
+        .leaflet-control-geocoder-error { display: none !important; }
+        .leaflet-control-geocoder-alternatives[data-note]::before { content: attr(data-note); display: block; padding: 10px 14px; font-size: 13px; color: #444; }
         .leaflet-control-geocoder-icon { filter: invert(1); width: 30px !important; height: 30px !important; }
-        
+
         .leaflet-control-geocoder-alternatives { background: #ffffff !important; border: 1px solid #ccc !important; box-shadow: 0 4px 15px rgba(0,0,0,0.5) !important; margin-top: 5px !important; padding: 0 !important; max-width: 320px !important; z-index: 10000 !important; position: absolute !important; }
-        .leaflet-control-geocoder-alternatives a { color: #000 !important; font-size: 13px !important; padding: 10px 14px !important; display: block !important; text-decoration: none !important; }
-        .leaflet-control-geocoder-alternatives a:hover, .leaflet-control-geocoder-selected { background-color: #87b025 !important; color: #ffffff !important; }
+        .leaflet-control-geocoder-alternatives li { color: #000 !important; font-size: 13px !important; padding: 10px 14px !important; display: block !important; }
+        .leaflet-control-geocoder-alternatives li:hover, .leaflet-control-geocoder-selected { background-color: #87b025 !important; color: #ffffff !important; }
+        /* Credit for the search data under the results, faint like the sidebar hints so it does not pull focus from them. */
+        .leaflet-control-geocoder-alternatives::after { content: "Search: Photon · Nominatim · © OpenStreetMap contributors"; display: block; padding: 5px 14px 6px; font-size: 10px; font-style: italic; color: #999; border-top: 1px solid #eee; }
 
         .leaflet-control-draw { margin-bottom: 0 !important; }
         .leaflet-draw-toolbar { margin-top: -1px !important; background: #2a2a2a !important; border: 1px solid #444 !important; border-radius: 0 !important; overflow: hidden; }
@@ -213,7 +220,7 @@
         </div>
         <div id="googleWarning" class="google-warning">⚠️ Warning: Google might temporarily ban IPs after bulk downloads for 24 hours.</div>
         <div id="yaapuWarning" class="yaapu-warning"></div>
-        <hr id="tileSettingsHr" style="width: 100%; border-color: #333; margin: 5px 0;">
+        <hr id="tileSettingsHr" style="width: 100%; box-sizing: border-box; border-color: #333; margin: 5px 0;">
         <div id="projectNameDiv"><div class="label">Project Folder Name</div><input type="text" id="projectName" value="MyLocalField" maxlength="32" aria-label="Project Folder Name" oninput="if(this.value.length>32)this.value=this.value.slice(0,32);saveSettings();const status=document.getElementById('status');if(status&&status.innerText.startsWith('Error: Please enter a Project Folder Name.'))status.innerText='';"></div>
         
         <div id="exportOptionsDiv" style="display:none; flex-direction:column; gap:15px;">
@@ -918,8 +925,125 @@
             currentLayer.addTo(map);
         }
 
+        /*
+         * Search: Photon (photon.komoot.io) suggests places as you type and answers Enter. Nominatim answers Enter only
+         * (its usage policy forbids searching as you type), when Photon has not answered within 3 s or has failed.
+         * After two Photon failures in a row, Photon is left alone for 10 minutes and Enter goes straight to Nominatim.
+         * The library's Nominatim geocoder itself keeps to one request a second and caches its answers.
+         */
+        const PHOTON_WAIT_MS = 3000;
+        const PHOTON_PAUSE_MS = 10 * 60 * 1000;
+        const photonGeocoder = L.Control.Geocoder.photon({ geocodingQueryParams: { lang: 'en', limit: 8 } });
+        const nominatimGeocoder = L.Control.Geocoder.nominatim();
+        const searchState = { photonFails: 0, photonPausedUntil: 0, photonFailedQuery: null };
+        const isPhotonPaused = () => Date.now() < searchState.photonPausedUntil;
+        /* Photon's location bias: the map's centre, with the zoom capped at 12 so nearby towns still come before local streets. */
+        const photonBias = { getCenter: () => map.getCenter(), getZoom: () => Math.min(12, Math.max(2, Math.round(map.getZoom()))) };
+
+        /* Two Photon rows that would read the same (e.g. a university and the metro station named after it) get their kind
+           of place in front of the name, so both stay in the list and can be told apart. Nothing is removed. */
+        function labelLookalikes(results) {
+            const seen = {};
+            results.forEach(r => { seen[r.name] = (seen[r.name] || 0) + 1; });
+            return results.map(r => {
+                if (seen[r.name] < 2 || !r.properties) return r;
+                const p = r.properties;
+                const kind = ({ street: 'street', county: 'region', state: 'region', country: 'country' })[p.type] || String(p.osm_value || p.type || '').replace(/_/g, ' ');
+                if (!kind) return r;
+                return { ...r, name: kind.charAt(0).toUpperCase() + kind.slice(1) + ' · ' + r.name };
+            });
+        }
+
+        /* Ask Photon, giving up after PHOTON_WAIT_MS. A request stopped by the next typed letter does not count as a failure. */
+        async function askPhoton(query, ctx) {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), PHOTON_WAIT_MS);
+            const userSignal = ctx && ctx.signal;
+            if (userSignal) userSignal.addEventListener('abort', () => ctrl.abort(), { once: true });
+            try {
+                const results = await photonGeocoder.geocode(query, { map: photonBias, signal: ctrl.signal });
+                searchState.photonFails = 0;
+                searchState.photonFailedQuery = null;
+                return labelLookalikes(results);
+            } catch (e) {
+                if (userSignal && userSignal.aborted) throw e;
+                searchState.photonFailedQuery = query;
+                if (++searchState.photonFails >= 2) {
+                    searchState.photonFails = 0;
+                    searchState.photonPausedUntil = Date.now() + PHOTON_PAUSE_MS;
+                }
+                throw e;
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        const searchGeocoder = {
+            /* Enter: Photon, unless it is paused or has just failed for this text; Nominatim if Photon fails or finds nothing. */
+            async geocode(query, ctx) {
+                if (!isPhotonPaused() && query !== searchState.photonFailedQuery) {
+                    try {
+                        const results = await askPhoton(query, ctx);
+                        if (results.length) return results;
+                    } catch (e) {
+                        if (ctx && ctx.signal && ctx.signal.aborted) throw e;
+                    }
+                }
+                return nominatimGeocoder.geocode(query, ctx);
+            },
+            /* As you type: Photon only. */
+            async suggest(query, ctx) {
+                if (isPhotonPaused()) throw new Error('Photon is paused');
+                return askPhoton(query, ctx);
+            }
+        };
+
         /* Register core Leaflet controls: search, scale, rectangle drawing, units, and location. */
-        const geocoder = L.Control.geocoder({ defaultMarkGeocode: false, position: 'topleft', placeholder: "SEARCH" }).on('markgeocode', e => map.fitBounds(e.geocode.bbox)).addTo(map);
+        const geocoder = L.Control.geocoder({ geocoder: searchGeocoder, defaultMarkGeocode: false, showUniqueResult: false, position: 'topleft', placeholder: "SEARCH" }).on('markgeocode', e => map.fitBounds(e.geocode.bbox)).addTo(map);
+        /* Go to a result and fold the search back, as a click on a result does; a suggestion still on its way is dropped. */
+        function pickSearchResult(result) {
+            clearTimeout(geocoder._suggestTimeout);
+            if (geocoder._abortController) geocoder._abortController.abort();
+            geocoder._geocodeResultSelected(result);
+            geocoder._collapse();
+        }
+        let searchResultsFor = null;   // the text the results in the list belong to
+        geocoder.on('finishsuggest finishgeocode', e => { searchResultsFor = e.input; });
+        /*
+         * Enter takes the row picked with the arrows; with none picked, the first suggestion shown for exactly the text in
+         * the box (no new request). Otherwise Enter searches (Photon, then Nominatim) and the first find is taken (see
+         * finishgeocode). A suggestion still waiting to be asked is cancelled, so no list pops up after the map has moved.
+         */
+        geocoder._container.addEventListener('keydown', e => {
+            if (e.key !== 'Enter' || e.isComposing) return;
+            clearTimeout(geocoder._suggestTimeout);
+            if (geocoder._selection) return;
+            const list = geocoder._alts;
+            const listShown = !list.classList.contains('leaflet-control-geocoder-alternatives-minimized');
+            if (listShown && !list.dataset.note && geocoder._results && geocoder._results.length && searchResultsFor === geocoder._input.value) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                pickSearchResult(geocoder._results[0]);
+            }
+        }, true);
+        /*
+         * Search messages drop down under the box like the results, instead of the library's text inside the box
+         * (which widened it). Uses the list element of the pinned library version 42.0.0 (`_alts`).
+         */
+        function showSearchNote(text) {
+            const list = geocoder._alts;
+            list.replaceChildren();
+            list.dataset.note = text;
+            list.classList.remove('leaflet-control-geocoder-alternatives-minimized');
+        }
+        geocoder.on('startsuggest startgeocode collapse', () => { delete geocoder._alts.dataset.note; });
+        geocoder.on('errorsuggest', () => showSearchNote('Photon is not answering. Press Enter to search OpenStreetMap.'));
+        geocoder.on('finishsuggest', e => { if (!e.results || !e.results.length) showSearchNote('No suggestions. Press Enter to search OpenStreetMap.'); });
+        geocoder.on('finishgeocode', e => {
+            if (!e.results || !e.results.length) showSearchNote('Nothing found.');
+            else setTimeout(() => pickSearchResult(e.results[0]), 0);   // after the library has drawn the list
+        });
+        geocoder.on('errorgeocode', () => showSearchNote('Search is not available right now. Please try again later.'));
         let scaleControl = L.control.scale({ imperial: false, metric: true, position: 'bottomleft' });
         scaleControl.addTo(map);
         const drawnItems = new L.FeatureGroup(); map.addLayer(drawnItems);
