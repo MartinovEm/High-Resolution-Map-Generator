@@ -201,7 +201,7 @@
         <div id="terrainSourceDiv" style="display:none;">
             <div class="label">Provider</div>
             <select id="terrainSource" onchange="onTerrainSourceChange(); saveSettings();">
-                <option value="reearth" selected>Re:Earth</option>
+                <option value="mapterhorn" selected>Mapterhorn</option>
                 <option value="srtm">Mapzen (NASA) SRTM</option>
             </select>
             <div id="terrainSourceNote" style="font-size:10px; color:#888; margin-top:4px; line-height:1.45;"></div>
@@ -363,7 +363,7 @@
                 mapCenter: map.getCenter(),
                 mapZoom: map.getZoom(),
                 yaapuSubTarget: document.getElementById('yaapuSubTarget') ? document.getElementById('yaapuSubTarget').value : 'FrSkyTelemetryScript',
-                terrainSource: document.getElementById('terrainSource') ? document.getElementById('terrainSource').value : 'reearth',
+                terrainSource: document.getElementById('terrainSource') ? document.getElementById('terrainSource').value : 'mapterhorn',
                 terrainFormat: document.getElementById('terrainFormat') ? document.getElementById('terrainFormat').value : 'ter',
                 exportFolder: document.getElementById('exportFolder').value,
                 exportOrder: document.getElementById('exportOrder').value,
@@ -396,7 +396,7 @@
             }
             if(s.targetWidget) targetWidget.value = s.targetWidget;
             if(s.provider) provider.value = s.provider;
-            if(s.terrainSource) { const tsEl = document.getElementById('terrainSource'); if(tsEl) tsEl.value = s.terrainSource; }
+            if(s.terrainSource) { const tsEl = document.getElementById('terrainSource'); if(tsEl) tsEl.value = (s.terrainSource === 'srtm') ? 'srtm' : 'mapterhorn'; }   // an old saved 'reearth' becomes Mapterhorn (Re:Earth served Mapterhorn's data)
             if(s.terrainFormat) { const tfEl = document.getElementById('terrainFormat'); if(tfEl) tfEl.value = s.terrainFormat; }
             if(typeof s.exportFolder === 'string') document.getElementById('exportFolder').value = s.exportFolder;
             if(s.exportOrder) document.getElementById('exportOrder').value = s.exportOrder;
@@ -444,7 +444,7 @@
             if (yaapuSubTargetRestore) yaapuSubTargetRestore.value = 'FrSkyTelemetryScript';
             provider.value = 'OSM';
             const terrainSourceRestore = document.getElementById('terrainSource');
-            if (terrainSourceRestore) terrainSourceRestore.value = 'reearth';
+            if (terrainSourceRestore) terrainSourceRestore.value = 'mapterhorn';
             const terrainFormatRestore = document.getElementById('terrainFormat');
             if (terrainFormatRestore) terrainFormatRestore.value = 'ter';
             document.getElementById('exportFolder').value = EXPORT_DEFAULT_FOLDER;
@@ -1360,6 +1360,26 @@
                 });
             }).catch(function() { return new Set(); });
         }
+        /* A cached elevation grid, or null if it is missing or not exactly 3601×3601 int16 (a partial write is never trusted). */
+        async function hgtDbGetGrid(key) {
+            var buf = await hgtDbGet(key);
+            return (buf && buf.byteLength === SRTM_GRID * SRTM_GRID * 2) ? buf : null;
+        }
+        /* Delete the cached grids whose keys start with prefix. */
+        function hgtDbDeletePrefix(prefix) {
+            return openHgtDb().then(function(db) {
+                return new Promise(function(resolve) {
+                    var tx = db.transaction('hgt', 'readwrite');
+                    var store = tx.objectStore('hgt');
+                    var req = store.getAllKeys();
+                    req.onsuccess = function() {
+                        (req.result || []).forEach(function(k) { if (typeof k === 'string' && k.indexOf(prefix) === 0) store.delete(k); });
+                    };
+                    tx.oncomplete = function() { resolve(); };
+                    tx.onerror = function() { resolve(); };
+                });
+            }).catch(function() {});
+        }
         function hgtDbClear() {
             return openHgtDb().then(function(db) {
                 return new Promise(function(resolve) {
@@ -1410,6 +1430,7 @@
             var el = document.getElementById('hgtCacheInfo');
             var btn = document.getElementById('clearCacheBtn');
             if (!el || !btn) return;
+            if (isTerrainMode()) await hgtDbDeletePrefix('re_');   // grids from the old Re:Earth source are no longer used
             try {
                 var cached = await hgtDbCachedSet();
                 if (cached.size > 0 && isTerrainMode()) {
@@ -1655,7 +1676,7 @@
         }
 
         /* Allow the running export job to stop cleanly between tile operations. */
-        function abortSync() { syncAborted = true; closeSync(); }
+        function abortSync() { syncAborted = true; terrainRunId++; closeSync(); }
 
         /* Target name and example output path shown in the confirmation and completion dialogs. */
         function getTargetDisplayName(target) {
@@ -2199,10 +2220,10 @@
                 '<span style="color:#87b025">Est. Size: ~' + estSizeMB + ' MB</span><br>' +
                 '<span style="color:#aaa; font-size:11px">' + fileList.join(', ') + '</span>';
             if (getTerrainSource() === 'srtm' && (bounds.getNorth() > 60 || bounds.getSouth() < -56)) {
-                status.innerHTML += '<br><span style="color:#ff5252; font-size:11px">⚠️ Selection extends beyond real SRTM coverage (60°N–56°S). This source only has coarse fill data there — errors reach hundreds of metres. Use Re:Earth instead.</span>';
+                status.innerHTML += '<br><span style="color:#ff5252; font-size:11px">⚠️ Selection extends beyond real SRTM coverage (60°N–56°S). This source only has coarse fill data there — errors reach hundreds of metres. Use Mapterhorn instead.</span>';
             }
-            if (getTerrainSource() === 'reearth' && (bounds.getNorth() > 85 || bounds.getSouth() < -85)) {
-                status.innerHTML += '<br><span style="color:#ff5252; font-size:11px">⚠️ Selection extends beyond 85° latitude. Re:Earth has no data there — those tiles will be flat 0 m.</span>';
+            if (getTerrainSource() === 'mapterhorn' && (bounds.getNorth() > 85 || bounds.getSouth() < -85)) {
+                status.innerHTML += '<br><span style="color:#ff5252; font-size:11px">⚠️ Selection extends beyond 85° latitude. Mapterhorn has no data there — files north of 85°N will be flat 0 m, files south of 85°S repeat the heights at 85°S.</span>';
             }
         }
 
@@ -2271,24 +2292,24 @@
             else { var ccb = document.getElementById('clearCacheBtn'); if (ccb) ccb.style.display = 'none'; }
         }
 
-        // ===== TERRAIN ELEVATION SOURCE (Re:Earth primary / Mapzen SRTM fallback) =====
+        // ===== TERRAIN ELEVATION SOURCE (Mapterhorn primary / Mapzen SRTM fallback) =====
         var TERRAIN_ATTR_SRTM = 'Elevation data: <a href="https://www.usgs.gov/centers/eros/science/usgs-eros-archive-digital-elevation-shuttle-radar-topography-mission-srtm-1">NASA SRTM</a>';
-        var TERRAIN_ATTR_REEARTH = 'Elevation data: <a href="https://terrain.reearth.land/" target="_blank">Re:Earth Terrain</a> · <a href="https://mapterhorn.com/attribution/" target="_blank">Mapterhorn</a> (CC BY 4.0)';
+        var TERRAIN_ATTR_MAPTERHORN = 'Elevation data: <a href="https://mapterhorn.com/attribution" target="_blank">Mapterhorn</a>';
         var COPERNICUS_NOTICE_1 = 'produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved';
         var COPERNICUS_NOTICE_2 = 'The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30';
 
         function getTerrainSource() {
             var el = document.getElementById('terrainSource');
-            return (el && el.value === 'srtm') ? 'srtm' : 'reearth';
+            return (el && el.value === 'srtm') ? 'srtm' : 'mapterhorn';
         }
 
         function terrainSourceLabel() {
-            return getTerrainSource() === 'srtm' ? 'Terrain — SRTM1 (30m within 60°N–56°S)' : 'Terrain — Re:Earth (30m)';
+            return getTerrainSource() === 'srtm' ? 'Terrain — SRTM1 (30m within 60°N–56°S)' : 'Terrain — Mapterhorn (30m)';
         }
 
         function removeTerrainAttributions() {
             map.attributionControl.removeAttribution(TERRAIN_ATTR_SRTM);
-            map.attributionControl.removeAttribution(TERRAIN_ATTR_REEARTH);
+            map.attributionControl.removeAttribution(TERRAIN_ATTR_MAPTERHORN);
         }
 
         function updateTerrainSourceUI() {
@@ -2298,15 +2319,15 @@
             removeTerrainAttributions();
             if (getTerrainSource() === 'srtm') {
                 map.attributionControl.addAttribution(TERRAIN_ATTR_SRTM);
-                if (note) note.innerHTML = 'Real SRTM between 60°N and 56°S. Beyond that the server only has coarse fill data (errors of tens to hundreds of metres) — use Re:Earth there.';
+                if (note) note.innerHTML = 'Real SRTM between 60°N and 56°S. Beyond that the server only has coarse fill data (errors of tens to hundreds of metres) — use Mapterhorn there.';
                 if (hint) hint.innerText = 'Hint: One ' + ext + ' file per 1°×1° grid square (~111 km). Data: NASA SRTM1 at 30m between 60°N and 56°S (coarse fill data beyond). Ocean depths are clamped to 0m.';
             } else {
-                map.attributionControl.addAttribution(TERRAIN_ATTR_REEARTH);
+                map.attributionControl.addAttribution(TERRAIN_ATTR_MAPTERHORN);
                 if (note) note.innerHTML = 'Global coverage incl. &gt;60°N<br>' +
-                    'Re:Earth Terrain · Mapterhorn (CC BY 4.0)<br>' +
+                    'Mapterhorn: Copernicus GLO-30 + national models · sources: <a href="https://mapterhorn.com/attribution" target="_blank" style="color:#87b025;">mapterhorn.com/attribution</a><br>' +
                     '<span style="color:#ff9800;">Data provided as-is — verify terrain clearance before flight.</span>' +
                     '<div style="font-size:9px; color:#666; margin-top:3px;">' + COPERNICUS_NOTICE_1 + '. ' + COPERNICUS_NOTICE_2 + '.</div>';
-                if (hint) hint.innerText = 'Hint: One ' + ext + ' file per 1°×1° grid square (~111 km). Data: Re:Earth Terrain (Copernicus-based) at 30m resolution. Ocean depths are clamped to 0m.';
+                if (hint) hint.innerText = 'Hint: One ' + ext + ' file per 1°×1° grid square (~111 km). Data: Mapterhorn (Copernicus-based) at 30m resolution. Ocean depths are clamped to 0m.';
             }
         }
 
@@ -2689,54 +2710,57 @@
             }
         }
 
-        // ===== RE:EARTH TERRARIUM → GRID ENGINE =====
-        // Fetches Re:Earth terrarium PNG tiles (512px), decodes elevation per pixel and
-        // resamples each 1°×1° cell onto the same 3601×3601 big-endian int16 grid the
-        // SRTM path uses, so hgtElevation/createDatFromHgt work unchanged.
-        const REEARTH_BASE_URL = 'https://terrain.reearth.land/terrarium/elevation';
-        const REEARTH_TILE_PX = 512;
-        const REEARTH_CONCURRENCY = 2;
-        const REEARTH_FETCH_DELAY_MS = 150;
-        var reearthDecodeCanvas = null;
+        // ===== MAPTERHORN TERRARIUM → GRID ENGINE =====
+        // Fetches Mapterhorn's terrarium tiles (512 px lossless WebP; Copernicus GLO-30 + ~150 national models),
+        // decodes elevation per pixel and resamples each 1°×1° cell onto the same 3601×3601 big-endian int16 grid
+        // the SRTM path uses, so hgtElevation/createDatFromHgt work unchanged. A tile the server does not have
+        // (HTTP 404, or absent from the archive) is open sea and counts as 0 m. If Mapterhorn's tile server does not
+        // answer, the same tiles are read from the Source Cooperative mirror of Mapterhorn's planet archive (PMTiles).
+        const MAPTERHORN_TILE_URL = 'https://tiles.mapterhorn.com';
+        const MAPTERHORN_MIRROR_URL = 'https://data.source.coop/mapterhorn/mapterhorn/planet.pmtiles';
+        const TERRAIN_GRID_CACHE_PREFIX = 'mt1_';   // IndexedDB key prefix + version for grids built from Mapterhorn
+        const TERRARIUM_TILE_PX = 512;
+        const TERRAIN_TILE_CONCURRENCY = 4;          // 4 at a time, no pause between tiles (owner, 2026-12-11)
+        var terrariumDecodeCanvas = null;
 
-        function reearthZoom(lat) {
+        function terrariumZoom(lat) {
             return Math.abs(lat) < 40 ? 12 : 11;
         }
 
+        /* Rough elevation download per 1°×1° square, for the confirm dialog (z12 squares need about 4× the tiles). */
+        function mapterhornDownloadEstimateMB(lat) {
+            return terrariumZoom(lat + 0.5) === 12 ? 20 : 6;
+        }
+
         function lonToPixelX(lon, z) {
-            return (lon + 180) / 360 * (1 << z) * REEARTH_TILE_PX;
+            return (lon + 180) / 360 * (1 << z) * TERRARIUM_TILE_PX;
         }
 
         function latToPixelY(lat, z) {
             var s = Math.sin(lat * Math.PI / 180);
             s = Math.max(-0.9999, Math.min(0.9999, s));
-            return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * (1 << z) * REEARTH_TILE_PX;
+            return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * (1 << z) * TERRARIUM_TILE_PX;
         }
 
-        async function fetchReearthTile(z, x, y) {
-            var n = 1 << z;
-            x = ((x % n) + n) % n;
-            if (y < 0 || y >= n) throw new Error('tile row out of range');
-            var resp = await fetch(REEARTH_BASE_URL + '/' + z + '/' + x + '/' + y + '.png');
-            if (!resp.ok) throw new Error('HTTP ' + resp.status);
-            var blob = await resp.blob();
-            var bmp = await createImageBitmap(blob);
-            if (bmp.width !== REEARTH_TILE_PX || bmp.height !== REEARTH_TILE_PX) {
+        /* Decode a terrarium tile image to whole-metre heights; anything but 512×512 is refused. */
+        async function decodeTerrariumTile(blob) {
+            var bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+            if (bmp.width !== TERRARIUM_TILE_PX || bmp.height !== TERRARIUM_TILE_PX) {
                 var badSize = bmp.width + '×' + bmp.height;
                 if (bmp.close) bmp.close();
-                throw new Error('Unexpected Re:Earth tile size ' + badSize);
+                throw new Error('Unexpected Mapterhorn tile size ' + badSize);
             }
-            if (!reearthDecodeCanvas) {
-                reearthDecodeCanvas = document.createElement('canvas');
-                reearthDecodeCanvas.width = REEARTH_TILE_PX;
-                reearthDecodeCanvas.height = REEARTH_TILE_PX;
+            if (!terrariumDecodeCanvas) {
+                terrariumDecodeCanvas = document.createElement('canvas');
+                terrariumDecodeCanvas.width = TERRARIUM_TILE_PX;
+                terrariumDecodeCanvas.height = TERRARIUM_TILE_PX;
             }
-            var ctx = reearthDecodeCanvas.getContext('2d', { willReadFrequently: true });
-            ctx.clearRect(0, 0, REEARTH_TILE_PX, REEARTH_TILE_PX);
-            ctx.drawImage(bmp, 0, 0, REEARTH_TILE_PX, REEARTH_TILE_PX);
+            var ctx = terrariumDecodeCanvas.getContext('2d', { willReadFrequently: true });
+            ctx.clearRect(0, 0, TERRARIUM_TILE_PX, TERRARIUM_TILE_PX);
+            ctx.drawImage(bmp, 0, 0, TERRARIUM_TILE_PX, TERRARIUM_TILE_PX);
             if (bmp.close) bmp.close();
-            var px = ctx.getImageData(0, 0, REEARTH_TILE_PX, REEARTH_TILE_PX).data;
-            var out = new Int16Array(REEARTH_TILE_PX * REEARTH_TILE_PX);
+            var px = ctx.getImageData(0, 0, TERRARIUM_TILE_PX, TERRARIUM_TILE_PX).data;
+            var out = new Int16Array(TERRARIUM_TILE_PX * TERRARIUM_TILE_PX);
             for (var i = 0, j = 0; i < out.length; i++, j += 4) {
                 var e = px[j] * 256 + px[j + 1] + px[j + 2] / 256 - 32768;
                 if (e < -32767) e = -32767; else if (e > 32767) e = 32767;
@@ -2745,14 +2769,284 @@
             return out;
         }
 
-        function reearthTilesForRects(z, rects) {
-            var maxPx = (1 << z) * REEARTH_TILE_PX - 1;
+        var terrainRunId = 0;                      // bumped by every terrain run and by Cancel: a stale run stops
+        const TERRAIN_FETCH_TIMEOUT_MS = 20000;    // a tile request that takes longer counts as failed
+
+        /*
+         * GET with a time limit for the whole answer (headers and body). Returns { status, blob }; the body is read
+         * only for okStatus, any other answer is cut off at once. A timeout throws a TimeoutError, which is not
+         * retried (the mirror takes over).
+         */
+        async function terrainFetch(url, headers, okStatus) {
+            var ctrl = new AbortController(), timedOut = false;
+            var timer = setTimeout(function() { timedOut = true; ctrl.abort(); }, TERRAIN_FETCH_TIMEOUT_MS);
+            try {
+                var resp = await fetch(url, { headers: headers || {}, signal: ctrl.signal });
+                if (resp.status !== okStatus) { ctrl.abort(); return { status: resp.status, blob: null }; }
+                return { status: resp.status, blob: await resp.blob() };
+            } catch (e) {
+                if (!timedOut) throw e;
+                var te = new Error('no answer within ' + (TERRAIN_FETCH_TIMEOUT_MS / 1000) + ' s');
+                te.name = 'TimeoutError';
+                throw te;
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        /* One Mapterhorn tile as heights, or null when the tile server answers 404. */
+        async function fetchMapterhornTileRaw(z, x, y) {
+            var n = 1 << z;
+            x = ((x % n) + n) % n;
+            if (y < 0 || y >= n) throw new Error('tile row out of range');
+            var r = await terrainFetch(MAPTERHORN_TILE_URL + '/' + z + '/' + x + '/' + y + '.webp', null, 200);
+            if (r.status === 404) return null;
+            if (r.status !== 200) {
+                var err = new Error('HTTP ' + r.status);
+                err.status = r.status;
+                throw err;
+            }
+            return decodeTerrariumTile(r.blob);
+        }
+
+        /* Canary, once per run and zoom: a land tile that must exist (over Mont Blanc). If even it answers 404, the tile
+           server is not serving Mapterhorn's archive at that zoom (wrong URL, CDN incident) and its 404s mean nothing. */
+        var MAPTERHORN_CANARY = { 11: [1063, 729], 12: [2126, 1458] };
+        var mapterhornCanary = {};   // 'run:zoom' -> Promise of true (loaded) / false
+        function mapterhornCanaryOk(z, run) {
+            var key = run + ':' + z;
+            if (!mapterhornCanary[key]) {
+                var cz = MAPTERHORN_CANARY[z] ? z : 11, c = MAPTERHORN_CANARY[cz];
+                mapterhornCanary[key] = fetchMapterhornTileRaw(cz, c[0], c[1]).then(function(tile) { return tile !== null; }, function() { return false; });
+            }
+            return mapterhornCanary[key];
+        }
+
+        /*
+         * One Mapterhorn tile as heights, or null for open sea. A 404 counts as sea only when it is confirmed: the
+         * canary loads, and the mirror's index lacks the tile too (if the mirror has it, its data is used instead).
+         * If the mirror cannot be asked, a 404 is accepted as sea as long as the canary loaded.
+         */
+        var mirrorCheckDownRun = -1;   // run in which the mirror could not double-check a sea tile: not asked again
+        async function fetchMapterhornTile(z, x, y, stats) {
+            var run = terrainRunId;
+            var tile = await fetchMapterhornTileRaw(z, x, y);
+            if (tile !== null) return tile;
+            if (!(await mapterhornCanaryOk(z, run))) {
+                var err = new Error('HTTP 404, and a known land tile did not load either — the tile server is not serving Mapterhorn data');
+                err.status = 404;
+                throw err;
+            }
+            if (mirrorCheckDownRun !== run) {
+                try {
+                    var fromMirror = await fetchMirrorTile(z, x, y);
+                    if (fromMirror === null) return null;
+                    if (stats) stats.mirror++;
+                    return fromMirror;
+                } catch (e) {
+                    mirrorCheckDownRun = run;
+                }
+            }
+            if (stats) stats.seaUnconfirmed++;
+            return null;
+        }
+
+        // ---- Minimal PMTiles v3 reader for the Source Cooperative mirror (spec: github.com/protomaps/PMTiles, spec/v3) ----
+        var pmtilesOpening = null;   // Promise of { h: header fields, root: directory, leaves: { key: Promise of directory } }
+
+        /* Read bytes [offset, offset+length) of the mirror archive; refuses anything but a 206 partial answer. */
+        async function pmtilesRange(offset, length) {
+            var r = await terrainFetch(MAPTERHORN_MIRROR_URL, { Range: 'bytes=' + offset + '-' + (offset + length - 1) }, 206);
+            if (r.status !== 206) {   // terrainFetch has already cut the answer off: never download the whole 356 GB archive
+                var err = new Error('Mirror HTTP ' + r.status);
+                err.status = r.status;
+                throw err;
+            }
+            var bytes = new Uint8Array(await r.blob.arrayBuffer());
+            if (bytes.length !== length) throw new Error('Mirror sent ' + bytes.length + ' of ' + length + ' bytes');
+            return bytes;
+        }
+
+        async function pmtilesGunzip(bytes) {
+            var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+            return new Uint8Array(await new Response(stream).arrayBuffer());
+        }
+
+        function pmtilesDirectory(bytes) {
+            var pos = 0;
+            function varint() {
+                var value = 0, scale = 1, b;
+                do { b = bytes[pos++]; value += (b & 0x7f) * scale; scale *= 128; } while (b & 0x80);
+                return value;
+            }
+            var n = varint(), entries = new Array(n), last = 0, k;
+            for (k = 0; k < n; k++) { last += varint(); entries[k] = { tileId: last, runLength: 0, length: 0, offset: 0 }; }
+            for (k = 0; k < n; k++) entries[k].runLength = varint();
+            for (k = 0; k < n; k++) entries[k].length = varint();
+            for (k = 0; k < n; k++) {
+                var v = varint();
+                entries[k].offset = (v === 0 && k > 0) ? entries[k - 1].offset + entries[k - 1].length : v - 1;
+            }
+            return entries;
+        }
+
+        /* Hilbert-curve tile id, as zxyToTileId in protomaps/PMTiles js/src/index.ts. */
+        function pmtilesTileId(z, x, y) {
+            var d = 0, s, rx, ry, tmp;
+            for (s = (1 << z) / 2; s >= 1; s /= 2) {
+                rx = (x & s) > 0 ? 1 : 0;
+                ry = (y & s) > 0 ? 1 : 0;
+                d += s * s * ((3 * rx) ^ ry);
+                if (ry === 0) {
+                    if (rx === 1) { x = s - 1 - x; y = s - 1 - y; }
+                    tmp = x; x = y; y = tmp;
+                }
+            }
+            return (Math.pow(4, z) - 1) / 3 + d;
+        }
+
+        function pmtilesFindEntry(entries, tileId) {
+            var lo = 0, hi = entries.length - 1;
+            while (lo <= hi) {
+                var mid = (lo + hi) >> 1;
+                if (entries[mid].tileId < tileId) lo = mid + 1;
+                else if (entries[mid].tileId > tileId) hi = mid - 1;
+                else return entries[mid];
+            }
+            if (hi >= 0) {
+                var e = entries[hi];
+                if (e.runLength === 0) return e;                       // leaf directory pointer
+                if (tileId - e.tileId < e.runLength) return e;
+            }
+            return null;
+        }
+
+        function pmtilesOpen() {
+            if (!pmtilesOpening) {
+                pmtilesOpening = (async function() {
+                    var head = await pmtilesRange(0, 16384);
+                    if (String.fromCharCode.apply(null, head.subarray(0, 7)) !== 'PMTiles' || head[7] !== 3) throw new Error('Mirror: not a PMTiles v3 archive');
+                    var dv = new DataView(head.buffer, head.byteOffset, head.byteLength);
+                    function u64(o) { return dv.getUint32(o, true) + dv.getUint32(o + 4, true) * 4294967296; }
+                    var h = { rootOff: u64(8), rootLen: u64(16), leafOff: u64(40), dataOff: u64(56),
+                              internalComp: head[97], tileComp: head[98], tileType: head[99], maxZoom: head[101] };
+                    if (h.internalComp !== 2 || h.tileComp !== 1 || h.tileType !== 4) throw new Error('Mirror: unexpected archive layout');
+                    var rootBytes = h.rootOff + h.rootLen <= head.length ? head.subarray(h.rootOff, h.rootOff + h.rootLen) : await pmtilesRange(h.rootOff, h.rootLen);
+                    return { h: h, root: pmtilesDirectory(await pmtilesGunzip(rootBytes)), leaves: {} };
+                })();
+                pmtilesOpening.catch(function() { pmtilesOpening = null; });   // a failed open is tried again next time
+            }
+            return pmtilesOpening;
+        }
+
+        /* One tile from the mirror as heights, or null for a tile the archive does not have (open sea). */
+        async function fetchMirrorTile(z, x, y) {
+            var n = 1 << z;
+            x = ((x % n) + n) % n;
+            if (y < 0 || y >= n) throw new Error('tile row out of range');
+            var st = await pmtilesOpen();
+            if (z > st.h.maxZoom) throw new Error('Mirror: zoom ' + z + ' is not in the archive');
+            var id = pmtilesTileId(z, x, y), entries = st.root;
+            for (var depth = 0; depth < 4; depth++) {
+                var e = pmtilesFindEntry(entries, id);
+                if (!e) return null;
+                if (e.runLength > 0) return decodeTerrariumTile(new Blob([await pmtilesRange(st.h.dataOff + e.offset, e.length)], { type: 'image/webp' }));
+                var key = e.offset + ':' + e.length;
+                if (!st.leaves[key]) {
+                    st.leaves[key] = pmtilesRange(st.h.leafOff + e.offset, e.length).then(pmtilesGunzip).then(pmtilesDirectory);
+                    st.leaves[key].catch(function() { delete st.leaves[key]; });
+                }
+                entries = await st.leaves[key];
+            }
+            throw new Error('Mirror: directory too deep');
+        }
+
+        var SEA_TILE = new Int16Array(TERRARIUM_TILE_PX * TERRARIUM_TILE_PX);   // shared, read-only: open sea = 0 m
+
+        /* Network failures, throttling (429) and server errors are worth another try, a timeout one more try (attempt 0
+           only); anything else is not. */
+        function isRetryableTileError(e, attempt) {
+            if (!e) return false;
+            if (e.name === 'TimeoutError') return attempt === 0;
+            if (e.status) return e.status === 429 || e.status >= 500;
+            return e instanceof TypeError;
+        }
+
+        async function runTerrainTileWorkers(z, list, tileMap, fetchFn, stats, countKey, statusCb, doneBefore, total, stop) {
+            var idx = 0, done = doneBefore, firstError = null;
+            async function worker() {
+                while (!stop() && !firstError) {
+                    var my = idx++;
+                    if (my >= list.length) return;
+                    var t = list[my], tile = null, ok = false, lastErr = null;
+                    for (var attempt = 0; attempt <= MAX_TILE_RETRIES && !ok && !stop(); attempt++) {
+                        try {
+                            if (attempt > 0) {
+                                var wait = lastErr && lastErr.status === 429 ? 5000 * attempt : 300 * (attempt + 1);
+                                await new Promise(function(r) { setTimeout(r, wait); });
+                                if (stop()) return;
+                            }
+                            tile = await fetchFn(z, t.x, t.y, stats);
+                            ok = true;
+                        } catch (e) {
+                            lastErr = e;
+                            if (!isRetryableTileError(e, attempt)) break;
+                        }
+                    }
+                    if (stop()) return;
+                    if (!ok) { firstError = lastErr || new Error('tile fetch failed'); return; }
+                    if (tile === null) { stats.sea++; tile = SEA_TILE; }
+                    else if (countKey) stats[countKey]++;
+                    tileMap[t.x + '_' + t.y] = tile;
+                    done++;
+                    if (statusCb) statusCb(done, total);
+                }
+            }
+            var workers = [];
+            for (var w = 0; w < TERRAIN_TILE_CONCURRENCY; w++) workers.push(worker());
+            await Promise.all(workers);
+            return firstError;
+        }
+
+        /*
+         * Fetch one cell's tiles from Mapterhorn; if its tile server fails, read the missing ones from the mirror of
+         * the same archive. Throws only when both fail (the caller then asks before switching to SRTM).
+         */
+        var terrainTileServerDownRun = -1;   // run in which the tile server failed: its later squares go to the mirror directly
+
+        async function terrainFetchTileSet(z, tileList, tileMap, statusCb, runId) {
+            var run = (runId === undefined) ? terrainRunId : runId;
+            var stop = function() { return syncAborted || run !== terrainRunId; };
+            var stats = { sea: 0, mirror: 0, seaUnconfirmed: 0 };
+            var firstErr = null;
+            if (terrainTileServerDownRun !== run) {
+                firstErr = await runTerrainTileWorkers(z, tileList, tileMap, fetchMapterhornTile, stats, null, statusCb, 0, tileList.length, stop);
+                if (firstErr && !stop()) {
+                    terrainTileServerDownRun = run;
+                    appendLog('Mapterhorn tile server failed (' + firstErr.message + ') — reading the same data from its Source Cooperative mirror.', true);
+                }
+            }
+            if (!stop() && (firstErr || terrainTileServerDownRun === run)) {
+                var rest = tileList.filter(function(t) { return !((t.x + '_' + t.y) in tileMap); });
+                var mirrorErr = await runTerrainTileWorkers(z, rest, tileMap, fetchMirrorTile, stats, 'mirror', statusCb, tileList.length - rest.length, tileList.length, stop);
+                if (mirrorErr && !stop()) {
+                    appendLog('Mirror failed too: ' + mirrorErr.message, true);
+                    throw (firstErr && /^Unexpected Mapterhorn tile size/.test(firstErr.message)) ? firstErr : mirrorErr;
+                }
+            }
+            // Never build a grid from an incomplete tile set (a cancelled run's workers may have dropped tiles).
+            if (stop() || tileList.some(function(t) { return !((t.x + '_' + t.y) in tileMap); })) throw new Error('ABORTED');
+            return stats;
+        }
+
+        function terrariumTilesForRects(z, rects) {
+            var maxPx = (1 << z) * TERRARIUM_TILE_PX - 1;
             var seen = {}, list = [];
             rects.forEach(function(rect) {
-                var txMin = Math.floor(Math.max(0, rect[0]) / REEARTH_TILE_PX);
-                var txMax = Math.floor(Math.min(maxPx, rect[1]) / REEARTH_TILE_PX);
-                var tyMin = Math.floor(Math.max(0, rect[2]) / REEARTH_TILE_PX);
-                var tyMax = Math.floor(Math.min(maxPx, rect[3]) / REEARTH_TILE_PX);
+                var txMin = Math.floor(Math.max(0, rect[0]) / TERRARIUM_TILE_PX);
+                var txMax = Math.floor(Math.min(maxPx, rect[1]) / TERRARIUM_TILE_PX);
+                var tyMin = Math.floor(Math.max(0, rect[2]) / TERRARIUM_TILE_PX);
+                var tyMax = Math.floor(Math.min(maxPx, rect[3]) / TERRARIUM_TILE_PX);
                 for (var ty = tyMin; ty <= tyMax; ty++) {
                     for (var tx = txMin; tx <= txMax; tx++) {
                         var key = tx + '_' + ty;
@@ -2763,49 +3057,19 @@
             return list;
         }
 
-        async function reearthFetchTileSet(z, tileList, tileMap, statusCb) {
-            var idx = 0, done = 0, firstError = null;
-            async function worker() {
-                while (true) {
-                    if (syncAborted || firstError) return;
-                    var my = idx++;
-                    if (my >= tileList.length) return;
-                    var t = tileList[my];
-                    var ok = false, lastErr = null;
-                    for (var attempt = 0; attempt <= MAX_TILE_RETRIES && !ok; attempt++) {
-                        if (syncAborted) return;
-                        try {
-                            if (attempt > 0) await new Promise(function(r) { setTimeout(r, 300 * (attempt + 1)); });
-                            tileMap[t.x + '_' + t.y] = await fetchReearthTile(z, t.x, t.y);
-                            ok = true;
-                        } catch (e) { lastErr = e; }
-                    }
-                    if (!ok) { firstError = lastErr || new Error('tile fetch failed'); return; }
-                    done++;
-                    if (statusCb) statusCb(done, tileList.length);
-                    await new Promise(function(r) { setTimeout(r, REEARTH_FETCH_DELAY_MS); });
-                }
-            }
-            var workers = [];
-            for (var w = 0; w < REEARTH_CONCURRENCY; w++) workers.push(worker());
-            await Promise.all(workers);
-            if (syncAborted) throw new Error('ABORTED');
-            if (firstError) throw firstError;
-        }
-
-        function makeReearthSampler(z, tileMap, rect) {
-            var maxPx = (1 << z) * REEARTH_TILE_PX - 1;
+        function makeTerrariumSampler(z, tileMap, rect) {
+            var maxPx = (1 << z) * TERRARIUM_TILE_PX - 1;
             var xMin = Math.max(0, Math.floor(rect[0])), xMax = Math.min(maxPx, Math.floor(rect[1]));
             var yMin = Math.max(0, Math.floor(rect[2])), yMax = Math.min(maxPx, Math.floor(rect[3]));
             var lastKey = null, lastTile = null;
             function pixel(x, y) {
                 if (x < xMin) x = xMin; else if (x > xMax) x = xMax;
                 if (y < yMin) y = yMin; else if (y > yMax) y = yMax;
-                var tx = (x / REEARTH_TILE_PX) | 0, ty = (y / REEARTH_TILE_PX) | 0;
+                var tx = (x / TERRARIUM_TILE_PX) | 0, ty = (y / TERRARIUM_TILE_PX) | 0;
                 var key = tx + '_' + ty;
                 if (key !== lastKey) { lastKey = key; lastTile = tileMap[key] || null; }
                 if (!lastTile) return 0;
-                return lastTile[(y - ty * REEARTH_TILE_PX) * REEARTH_TILE_PX + (x - tx * REEARTH_TILE_PX)];
+                return lastTile[(y - ty * TERRARIUM_TILE_PX) * TERRARIUM_TILE_PX + (x - tx * TERRARIUM_TILE_PX)];
             }
             return function(xp, yp) {
                 var x0 = Math.floor(xp - 0.5), y0 = Math.floor(yp - 0.5);
@@ -2815,7 +3079,7 @@
             };
         }
 
-        async function fillReearthGridRegion(view, originLat, originLon, r0, r1, c0, c1, z, elevAt, progressCb) {
+        async function fillTerrariumGridRegion(view, originLat, originLon, r0, r1, c0, c1, z, elevAt, progressCb) {
             var xBase = lonToPixelX(originLon, z);
             var xWidth = lonToPixelX(originLon + 1, z) - xBase;
             for (var r = r0; r <= r1; r++) {
@@ -2853,13 +3117,13 @@
 
         /*
          * Returns a tileCache for createDatFromHgt covering one 1°×1° cell: a full primary
-         * grid (reused from the run cache / IndexedDB, or built from Re:Earth tiles) plus
+         * grid (reused from the run cache / IndexedDB, or built from Mapterhorn tiles) plus
          * E/N/NE neighbor data for edge interpolation. Full neighbor grids are used when
          * available; otherwise thin edge strips are built from the same tile download.
          * Partial (strip) grids stay local to this cell — never stored in runCache or
          * IndexedDB, so they can't be mistaken for full grids later.
          */
-        async function ensureReearthCellData(degLat, degLon, runCache, statusCb) {
+        async function ensureTerrainCellData(degLat, degLon, runCache, statusCb, runId) {
             var primaryKey = degLat + '_' + degLon;
             var neighborDefs = [
                 { key: degLat + '_' + (degLon + 1), part: 'east' },
@@ -2867,15 +3131,15 @@
                 { key: (degLat + 1) + '_' + (degLon + 1), part: 'northeast' }
             ];
             if (!runCache[primaryKey]) {
-                var cachedBuf = await hgtDbGet('re_' + primaryKey);
+                var cachedBuf = await hgtDbGetGrid(TERRAIN_GRID_CACHE_PREFIX + primaryKey);
                 if (cachedBuf) {
                     runCache[primaryKey] = makeHgtView(new Uint8Array(cachedBuf));
-                    appendLog('Using cached Re:Earth grid ' + srtmTileName(degLat, degLon));
+                    appendLog('Using cached Mapterhorn grid ' + srtmTileName(degLat, degLon));
                 }
             }
             for (var i = 0; i < neighborDefs.length; i++) {
                 if (!runCache[neighborDefs[i].key]) {
-                    var nBuf = await hgtDbGet('re_' + neighborDefs[i].key);
+                    var nBuf = await hgtDbGetGrid(TERRAIN_GRID_CACHE_PREFIX + neighborDefs[i].key);
                     if (nBuf) runCache[neighborDefs[i].key] = makeHgtView(new Uint8Array(nBuf));
                 }
             }
@@ -2886,7 +3150,7 @@
             var missingNeighbors = neighborDefs.filter(function(n) { return !cellCache[n.key]; });
             if (!needPrimary && missingNeighbors.length === 0) return cellCache;
 
-            var z = reearthZoom(degLat + 0.5);
+            var z = terrariumZoom(degLat + 0.5);
             var xLeft = lonToPixelX(degLon, z), xRight = lonToPixelX(degLon + 1, z);
             var yTop = latToPixelY(degLat + 1, z), yBottom = latToPixelY(degLat, z);
             var latMarginDeg = 1200 / 111320;
@@ -2903,37 +3167,43 @@
             var rects = [];
             if (needPrimary) rects.push(primRect);
             if (missingNeighbors.length) { rects.push(northRect); rects.push(eastRect); }
-            var tileList = reearthTilesForRects(z, rects);
+            var tileList = terrariumTilesForRects(z, rects);
             var tileMap = {};
-            await reearthFetchTileSet(z, tileList, tileMap, function(done, total) {
+            var fetchStats = await terrainFetchTileSet(z, tileList, tileMap, function(done, total) {
                 if (statusCb) statusCb('tiles', done, total);
-            });
+            }, runId);
+            if (fetchStats.sea) appendLog(srtmTileName(degLat, degLon) + ': ' + fetchStats.sea + ' of ' + tileList.length + ' elevation tiles are open sea (not on the server) — counted as 0 m');
+            if (fetchStats.mirror) appendLog(srtmTileName(degLat, degLon) + ': ' + fetchStats.mirror + ' tile(s) read from the Source Cooperative mirror');
+            if (fetchStats.seaUnconfirmed) {
+                appendLog(srtmTileName(degLat, degLon) + ': ' + fetchStats.seaUnconfirmed + ' sea tile(s) could not be double-checked (mirror not reachable) — this grid is not cached', true);
+                terrainSeaUnchecked++;
+            }
 
             if (needPrimary) {
                 var primBytes = new Uint8Array(SRTM_GRID * SRTM_GRID * 2);
                 var primView = new DataView(primBytes.buffer);
-                await fillReearthGridRegion(primView, degLat, degLon, 0, 3600, 0, 3600, z,
-                    makeReearthSampler(z, tileMap, primRect),
+                await fillTerrariumGridRegion(primView, degLat, degLon, 0, 3600, 0, 3600, z,
+                    makeTerrariumSampler(z, tileMap, primRect),
                     function(done, total) { if (statusCb) statusCb('grid', done, total); });
                 runCache[primaryKey] = primView;
                 cellCache[primaryKey] = primView;
-                hgtDbPut('re_' + primaryKey, primBytes.buffer);
-                appendLog('Built Re:Earth grid ' + srtmTileName(degLat, degLon) + ' from ' + tileList.length + ' tiles (z' + z + ')');
+                if (!fetchStats.seaUnconfirmed) hgtDbPut(TERRAIN_GRID_CACHE_PREFIX + primaryKey, primBytes.buffer);
+                appendLog('Built Mapterhorn grid ' + srtmTileName(degLat, degLon) + ' from ' + tileList.length + ' tiles (z' + z + ')');
             }
             if (missingNeighbors.length) {
                 var rowStart = Math.max(0, 3600 - Math.ceil(latMarginDeg * 3600) - 2);
                 var colEnd = Math.min(3600, Math.ceil(lonMarginDeg * 3600) + 2);
-                var northSampler = makeReearthSampler(z, tileMap, northRect);
-                var eastSampler = makeReearthSampler(z, tileMap, eastRect);
+                var northSampler = makeTerrariumSampler(z, tileMap, northRect);
+                var eastSampler = makeTerrariumSampler(z, tileMap, eastRect);
                 for (var m = 0; m < missingNeighbors.length; m++) {
                     var nb = missingNeighbors[m];
                     var partView = new DataView(new ArrayBuffer(SRTM_GRID * SRTM_GRID * 2));
                     if (nb.part === 'east') {
-                        await fillReearthGridRegion(partView, degLat, degLon + 1, 0, 3600, 0, colEnd, z, eastSampler, null);
+                        await fillTerrariumGridRegion(partView, degLat, degLon + 1, 0, 3600, 0, colEnd, z, eastSampler, null);
                     } else if (nb.part === 'north') {
-                        await fillReearthGridRegion(partView, degLat + 1, degLon, rowStart, 3600, 0, 3600, z, northSampler, null);
+                        await fillTerrariumGridRegion(partView, degLat + 1, degLon, rowStart, 3600, 0, 3600, z, northSampler, null);
                     } else {
-                        await fillReearthGridRegion(partView, degLat + 1, degLon + 1, rowStart, 3600, 0, colEnd, z, eastSampler, null);
+                        await fillTerrariumGridRegion(partView, degLat + 1, degLon + 1, rowStart, 3600, 0, colEnd, z, eastSampler, null);
                     }
                     cellCache[nb.key] = partView;
                 }
@@ -2941,16 +3211,21 @@
             return cellCache;
         }
 
-        async function writeTerrainToSD(datFiles, startTime) {
+        async function writeTerrainToSD(datFiles, startTime, runId) {
+            var myRun = (runId === undefined) ? terrainRunId : runId;
+            function cancelled() { return syncAborted || myRun !== terrainRunId; }
+            if (cancelled()) return;
             try {
                 var perm = await sdHandle.queryPermission({ mode: 'readwrite' });
                 if (perm !== 'granted') throw new Error('lost');
             } catch (e) {
+                if (cancelled()) return;
                 resetSDButton();
                 alert('SD Card connection lost. Please re-link.');
                 closeSync();
                 return;
             }
+            if (cancelled()) return;
             try { await sdHandle.removeEntry('FREESPAC.E'); appendLog('Deleted FREESPAC.E'); }
             catch (e) { /* OK */ }
             var forceOverwrite = document.getElementById('overwriteToggle').checked;
@@ -2962,25 +3237,45 @@
             var totalBytes = datFiles.reduce(function(s, f) { return s + f.data.length; }, 0);
             var writtenBytes = 0;
             for (var i = 0; i < datFiles.length; i++) {
-                if (syncAborted) break;
+                if (cancelled()) break;
                 var df = datFiles[i];
+                var wr = null, createdByUs = false;
                 try {
-                    if (!forceOverwrite) {
+                    // What the card already holds under this name: nothing, or a file (size -2 = there but unreadable).
+                    var existedBefore = false, existingSize = -1, existingHead = null;
+                    try {
+                        var exFh = await sdHandle.getFileHandle(df.name);
+                        existedBefore = true;
                         try {
-                            await sdHandle.getFileHandle(df.name);
+                            var exFile = await exFh.getFile();
+                            existingSize = exFile.size;
+                            existingHead = new Uint8Array(await exFile.slice(0, 22).arrayBuffer());
+                        } catch (e) { existingSize = -2; }
+                    } catch (e) {
+                        if (!e || e.name !== 'NotFoundError') throw e;   // e.g. a folder with this name, or lost access
+                    }
+                    if (!forceOverwrite && existedBefore) {
+                        // Rewrite only our own file cut short (e.g. by an earlier cancelled run): shorter than the new
+                        // one and, once it has a header, the same position, format version and spacing in its first
+                        // block. Anything else (complete, larger, someone else's) is kept, as before.
+                        var ours = existingSize >= 0 && existingSize < 22 ||
+                            (existingHead && existingHead.length === 22 && [8, 9, 10, 11, 12, 13, 14, 15, 18, 19, 20, 21].every(function(k) { return existingHead[k] === df.data[k]; }));
+                        if (!(existingSize >= 0 && existingSize < df.data.length && ours)) {
                             skipped++;
                             appendLog('Skipped (exists): ' + df.name);
                             writtenBytes += df.data.length;
                             processed++;
                             updateSyncProgress(processed, total, startTime, failedCount);
                             continue;
-                        } catch (e) { /* file doesn't exist, proceed to write */ }
+                        }
+                        appendLog('Replacing incomplete ' + df.name + ' (' + existingSize + ' of ' + df.data.length + ' bytes)');
                     }
                     var fh = await sdHandle.getFileHandle(df.name, { create: true });
-                    var wr = await fh.createWritable();
+                    createdByUs = !existedBefore;
+                    wr = await fh.createWritable();
                     var CHUNK = 65536;
                     for (var off = 0; off < df.data.length; off += CHUNK) {
-                        if (syncAborted) break;
+                        if (cancelled()) break;
                         var end = Math.min(off + CHUNK, df.data.length);
                         await wr.write(df.data.subarray(off, end));
                         writtenBytes += (end - off);
@@ -2995,32 +3290,49 @@
                             document.getElementById('downloadStatus').innerText = 'Writing ' + df.name + '... ' + pct.toFixed(0) + '% (' + speed + ' KB/s, ' + mins + ':' + secs.toString().padStart(2, '0') + ' remaining)';
                         }
                     }
+                    if (cancelled()) {
+                        // Cancelled mid-file: discard it, so no cut-short file is left under its final name. A file
+                        // this run created is removed too (getFileHandle with create makes an empty one at once);
+                        // a file that was there before keeps its old content.
+                        await wr.abort();
+                        wr = null;
+                        if (createdByUs) { try { await sdHandle.removeEntry(df.name); } catch (e) { /* already gone */ } }
+                        appendLog('Cancelled: ' + df.name + ' was not written');
+                        break;
+                    }
                     await wr.close();
+                    wr = null;
                     appendLog('Wrote ' + df.name + ' (' + (df.data.length / 1048576).toFixed(1) + ' MB)');
                 } catch (e) {
+                    if (wr) { try { await wr.abort(); } catch (e2) { /* nothing left to discard */ } }
+                    if (createdByUs) { try { await sdHandle.removeEntry(df.name); } catch (e3) { /* already gone */ } }
                     failedCount++;
                     appendLog('Failed: ' + df.name + ': ' + e.message, true);
                 }
                 processed++;
                 updateSyncProgress(processed, total, startTime, failedCount);
             }
-            if (syncAborted) return;
+            if (cancelled()) return;
             showTerrainComplete(total, failedCount, skipped);
         }
 
-        async function downloadTerrainZip(datFiles) {
+        async function downloadTerrainZip(datFiles, runId) {
+            var myRun = (runId === undefined) ? terrainRunId : runId;
+            function cancelled() { return syncAborted || myRun !== terrainRunId; }
+            if (cancelled()) return;
+            document.getElementById('modalActions').style.display = 'none';   // no second ZIP; Cancel under the progress bar stays
             appendLog('Creating ZIP archive...');
             document.getElementById('downloadStatus').innerText = 'Creating ZIP...';
             document.getElementById('progressFill').style.width = '0%';
             var zipStart = Date.now();
-            var isReearthZip = getTerrainSource() === 'reearth';
-            var zipName = isReearthZip ? 'INAV_Terrain_ReEarth.zip' : 'INAV_Terrain_SRTM.zip';
+            var isMapterhornZip = getTerrainSource() === 'mapterhorn';
+            var zipName = isMapterhornZip ? 'INAV_Terrain_Mapterhorn.zip' : 'INAV_Terrain_SRTM.zip';
             var zip = new JSZip();
-            if (isReearthZip) {
+            if (isMapterhornZip) {
                 zip.file('NOTICE.txt',
                     'INAV Terrain elevation data — attribution notice\r\n\r\n' +
-                    'Elevation source: Re:Earth Terrain (https://terrain.reearth.land/) · Mapterhorn (CC BY 4.0)\r\n' +
-                    'Full source attribution: https://mapterhorn.com/attribution/\r\n\r\n' +
+                    'Elevation source: Mapterhorn (https://mapterhorn.com) — Copernicus GLO-30 + national elevation models\r\n' +
+                    'Sources and their licences: https://mapterhorn.com/attribution\r\n\r\n' +
                     COPERNICUS_NOTICE_1 + '\r\n\r\n' +
                     COPERNICUS_NOTICE_2 + '\r\n\r\n' +
                     'Elevation data is provided "as is", on a best-effort basis, without any warranty.\r\n' +
@@ -3030,6 +3342,7 @@
                 zip.file(datFiles[i].name, datFiles[i].data);
             }
             var blob = await zip.generateAsync({ type: 'blob' }, function(meta) {
+                if (cancelled()) return;
                 var pct = meta.percent;
                 document.getElementById('progressFill').style.width = pct.toFixed(0) + '%';
                 if (pct > 0) {
@@ -3040,6 +3353,7 @@
                     document.getElementById('downloadStatus').innerText = 'Creating ZIP... ' + pct.toFixed(0) + '% (' + mins + ':' + secs.toString().padStart(2, '0') + ' remaining)';
                 }
             });
+            if (cancelled()) return;   // cancelled while the ZIP was built: nothing is saved
             saveAs(blob, zipName);
             appendLog('ZIP downloaded: ' + zipName);
             showTerrainComplete(datFiles.length, 0);
@@ -3047,8 +3361,12 @@
 
         function showTerrainComplete(total, failedCount, skipped) {
             skipped = skipped || 0;
+            var notes = [];
+            if (terrainNotGenerated > 0) notes.push(terrainNotGenerated + ' grid square(s) got no file');
+            if (terrainSeaUnchecked > 0) notes.push(terrainSeaUnchecked + ' grid square(s) have sea areas that could not be double-checked');
+            var noteText = notes.length ? notes.join('; ') + ' — see the log.' : '';
             if (failedCount > 0) {
-                document.getElementById('downloadStatus').innerText = 'Done with ' + failedCount + ' error(s).' + (skipped > 0 ? ' ' + skipped + ' skipped (already existed).' : '');
+                document.getElementById('downloadStatus').innerText = 'Done with ' + failedCount + ' error(s).' + (skipped > 0 ? ' ' + skipped + ' skipped (already existed).' : '') + (noteText ? ' ' + noteText : '');
             } else {
                 var written = total - skipped;
                 var summary = written + ' ' + terrainExt() + ' file(s) written';
@@ -3056,7 +3374,9 @@
                 document.getElementById('modalHeader').innerText = 'Terrain Generation Complete!';
                 document.getElementById('syncInfo').innerHTML =
                     '<div class="sync-info-row"><span>Files:</span><span>' + summary + '</span></div>' +
-                    '<div style="margin:18px 0; text-align:center; color:#87b025; font-size:16px; font-weight:bold;">All terrain files generated!</div>' +
+                    (noteText
+                        ? '<div style="margin:18px 0; text-align:center; color:#ff9800; font-size:15px; font-weight:bold;">' + noteText + '</div>'
+                        : '<div style="margin:18px 0; text-align:center; color:#87b025; font-size:16px; font-weight:bold;">All terrain files generated!</div>') +
                     '<div style="text-align:center; color:#aaa; font-size:12px;">Enable terrain in INAV CLI:<br><code style="color:#ffeb3b;">set terrain_enabled = ON</code> then <code style="color:#ffeb3b;">save</code></div>';
                 document.getElementById('progressSection').style.display = 'none';
             }
@@ -3069,19 +3389,20 @@
         }
 
         /*
-         * Re:Earth is best-effort community hosting — if it can't be reached, ask the user
-         * before falling back to SRTM. Never switch elevation sources silently.
+         * Mapterhorn and its mirror are free hosting without guarantees — if neither answers, ask the user before
+         * falling back to SRTM. Never switch to a different elevation dataset silently.
          */
-        function showReearthFallbackPrompt(tiles, err) {
-            var sizeMatch = err && /^Unexpected Re:Earth tile size (.+)$/.exec(err.message);
-            document.getElementById('downloadStatus').innerText = sizeMatch ? 'Re:Earth data in an unexpected format.' : 'Re:Earth server unavailable.';
+        function showTerrainSourceFallbackPrompt(tiles, err) {
+            var sizeMatch = err && /^Unexpected Mapterhorn tile size (.+)$/.exec(err.message);
+            document.getElementById('downloadStatus').innerText = sizeMatch ? 'Mapterhorn data in an unexpected format.' : 'Mapterhorn unavailable.';
             document.getElementById('modalActions').style.display = 'flex';
             document.getElementById('syncInfo').innerHTML =
                 '<div style="color:#aaa; font-size:13px; line-height:1.6; margin:8px 0;">' +
                 (sizeMatch
-                    ? '<b style="color:#ff9800;">Re:Earth sent elevation tiles in an unexpected format</b> (' + sizeMatch[1] + ' instead of 512×512), so they cannot be read safely. Nothing was written.<br><br>'
-                    : '<b style="color:#ff9800;">Re:Earth is unavailable</b> (server unreachable or throttling).<br><br>') +
-                'You can switch this generation to the <b>Mapzen (NASA) SRTM</b> fallback source (real SRTM between 60°N and 56°S, coarse fill data beyond), or close and try Re:Earth again later.' +
+                    ? '<b style="color:#ff9800;">Mapterhorn sent elevation tiles in an unexpected format</b> (' + sizeMatch[1] + ' instead of 512×512), so they cannot be read safely. Nothing was written.<br><br>'
+                    : '<b style="color:#ff9800;">Mapterhorn is unavailable</b> — neither its tile server nor its Source Cooperative mirror delivered usable tiles' +
+                      (err && err.message ? ' (' + String(err.message).replace(/[<>&]/g, function(c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; }) + ')' : '') + '.<br><br>') +
+                'You can switch this generation to the <b>Mapzen (NASA) SRTM</b> fallback source (real SRTM between 60°N and 56°S, coarse fill data beyond), or close and try Mapterhorn again later.' +
                 '</div>';
             var mainBtn = document.getElementById('mainConfirmBtn');
             mainBtn.innerText = '↺ Switch to SRTM & Retry';
@@ -3097,8 +3418,17 @@
             if (cancelBtn) { cancelBtn.innerText = 'Close'; cancelBtn.onclick = closeSync; cancelBtn.style.display = 'block'; }
         }
 
+        var terrainNotGenerated = 0;   // grid squares of the last run that got no file (no data / conversion failed)
+        var terrainSeaUnchecked = 0;   // grid squares of the last run with sea tiles the mirror could not double-check
+
         async function terrainGenerateAndSync(tiles) {
             syncAborted = false;
+            var myRun = ++terrainRunId;
+            function stopped() { return syncAborted || myRun !== terrainRunId; }
+            pmtilesOpening = null;   // re-read the mirror's header each run (the archive may have been replaced)
+            mapterhornCanary = {};
+            terrainNotGenerated = 0;
+            terrainSeaUnchecked = 0;
             clearLog();
             document.getElementById('modalHeader').innerText = 'Generating Terrain Files...';
             document.getElementById('modalActions').style.display = 'none';
@@ -3114,29 +3444,30 @@
             var datFiles = [];
             var hgtCache = {};
             for (var ti = 0; ti < tiles.length; ti++) {
-                if (syncAborted) break;
+                if (stopped()) break;
                 var tile = tiles[ti];
                 var name = srtmTileName(tile.lat, tile.lon);
                 var prefix = 'Tile ' + (completed + 1) + '/' + totalTiles + ': ';
                 var cellCache = hgtCache;
-                if (getTerrainSource() === 'reearth') {
+                if (getTerrainSource() === 'mapterhorn') {
                     try {
-                        cellCache = await ensureReearthCellData(tile.lat, tile.lon, hgtCache, function(kind, done, total) {
+                        cellCache = await ensureTerrainCellData(tile.lat, tile.lon, hgtCache, function(kind, done, total) {
+                            if (stopped()) return;
                             document.getElementById('downloadStatus').innerText = prefix +
                                 (kind === 'tiles'
-                                    ? '⬇️ Re:Earth elevation tiles ' + done + '/' + total + '...'
+                                    ? '⬇️ Mapterhorn elevation tiles ' + done + '/' + total + '...'
                                     : '🧮 Building ' + name + ' grid (' + Math.round(done / total * 100) + '%)');
-                        });
+                        }, myRun);
                     } catch (e) {
-                        if (syncAborted) break;
-                        appendLog('Re:Earth fetch failed: ' + e.message, true);
-                        showReearthFallbackPrompt(tiles, e);
+                        if (stopped() || e.message === 'ABORTED') return;   // cancelled: this run ends quietly
+                        appendLog('Mapterhorn fetch failed: ' + e.message, true);
+                        showTerrainSourceFallbackPrompt(tiles, e);
                         return;
                     }
                 } else {
                 var primaryKey = tile.lat + '_' + tile.lon;
                 if (!hgtCache[primaryKey]) {
-                    var cachedBuf = await hgtDbGet(primaryKey);
+                    var cachedBuf = await hgtDbGetGrid(primaryKey);
                     if (cachedBuf) {
                         hgtCache[primaryKey] = makeHgtView(new Uint8Array(cachedBuf));
                         document.getElementById('downloadStatus').innerText = prefix + '✅ Cached ' + name;
@@ -3147,6 +3478,7 @@
                     var hgtData;
                     try {
                         hgtData = await fetchSrtmTile(tile.lat, tile.lon, function(stage) {
+                            if (stopped()) return;
                             var msg = stage === 'connecting' ? '⬇️ Connecting to SRTM server...'
                                     : stage === 'downloading' ? '⬇️ Downloading ' + name + '.hgt.gz...'
                                     : '📦 Decompressing ' + name + '...';
@@ -3157,9 +3489,17 @@
                         document.getElementById('downloadStatus').innerText = prefix + '✅ Downloaded ' + name + ' (' + (hgtData.length / 1048576).toFixed(1) + ' MB)';
                         appendLog('Downloaded ' + name + '.hgt (' + (hgtData.length / 1048576).toFixed(1) + ' MB)');
                     } catch (e) {
+                        if (stopped()) return;   // a cancelled run never touches the dialog again
+                        if (e.kind === 'http' && e.status === 404) {
+                            // The server has no file for this square (open sea?): no file for it, the other squares go on.
+                            appendLog('No SRTM data for ' + name + ' (open sea?) — no file for this square.', true);
+                            terrainNotGenerated++;
+                            completed++;
+                            continue;
+                        }
                         var why;
-                        if (e.kind === 'http') why = 'The SRTM server answered with error ' + (e.status || '?') + ' for ' + name + '. Try again later, or switch the Provider to Re:Earth.';
-                        else if (e.kind === 'damaged') why = 'The downloaded file ' + name + '.hgt.gz was damaged. Try again, or switch the Provider to Re:Earth.';
+                        if (e.kind === 'http') why = 'The SRTM server answered with error ' + (e.status || '?') + ' for ' + name + '. Try again later, or switch the Provider to Mapterhorn.';
+                        else if (e.kind === 'damaged') why = 'The downloaded file ' + name + '.hgt.gz was damaged. Try again, or switch the Provider to Mapterhorn.';
                         else if (e.kind === 'browser') why = 'This browser cannot unpack the elevation data. Use a current Chrome or Edge.';
                         else why = 'Could not reach the SRTM server for ' + name + '. Check your internet connection (or a firewall / ad-blocker) and try again.';
                         appendLog('Auto-fetch failed — use "Import HGT Files" to select local .hgt.gz files.', true);
@@ -3187,9 +3527,10 @@
                 }
                 var neighbors = [[tile.lat, tile.lon + 1], [tile.lat + 1, tile.lon], [tile.lat + 1, tile.lon + 1]];
                 for (var ni = 0; ni < neighbors.length; ni++) {
+                    if (stopped()) return;
                     var nKey = neighbors[ni][0] + '_' + neighbors[ni][1];
                     if (!hgtCache[nKey]) {
-                        var cachedN = await hgtDbGet(nKey);
+                        var cachedN = await hgtDbGetGrid(nKey);
                         if (cachedN) {
                             hgtCache[nKey] = makeHgtView(new Uint8Array(cachedN));
                         } else {
@@ -3202,35 +3543,39 @@
                     }
                 }
                 }
+                if (stopped()) return;
                 document.getElementById('downloadStatus').innerText = prefix + '⚙️ Converting ' + name + ' to ' + terrainExt() + '...';
                 try {
                     var capCompleted = completed;
                     var capPrefix = prefix;
                     var capName = name;
                     var datData = await createDatFromHgt(tile.lat, tile.lon, cellCache, function(done, total) {
+                        if (stopped()) return;
                         var pct = ((capCompleted + done / total) / totalTiles * 100).toFixed(0);
                         document.getElementById('progressFill').style.width = pct + '%';
                         document.getElementById('downloadStatus').innerText = capPrefix + '⚙️ Converting ' + capName + ' (' + Math.round(done / total * 100) + '%)';
                     });
+                    if (stopped()) return;
                     datFiles.push({ name: terrainDatFilename(tile.lat, tile.lon), data: datData });
                     document.getElementById('downloadStatus').innerText = prefix + '✅ ' + terrainDatFilename(tile.lat, tile.lon) + ' (' + (datData.length / 1048576).toFixed(1) + ' MB)';
                     appendLog('Generated ' + terrainDatFilename(tile.lat, tile.lon) + ' (' + (datData.length / 1048576).toFixed(1) + ' MB)');
                 } catch (e) {
+                    if (stopped()) return;
                     appendLog('Conversion failed for ' + name + ': ' + e.message, true);
+                    terrainNotGenerated++;
                 }
                 completed++;
             }
             // Share downloaded HGT tiles with live altitude readout
             Object.keys(hgtCache).forEach(function(k) { liveAltCache[k] = hgtCache[k]; });
             updateHgtCacheInfo();
-            if (syncAborted || datFiles.length === 0) {
-                if (datFiles.length === 0) {
-                    document.getElementById('downloadStatus').innerText = 'No files generated.';
-                    document.getElementById('modalActions').style.display = 'flex';
-                    document.getElementById('mainConfirmBtn').style.display = 'none';
-                    var cb = document.getElementById('modalActions').querySelector('.btn-cancel');
-                    if (cb) { cb.innerText = 'Close'; cb.className = 'btn-confirm'; cb.onclick = closeSync; cb.style.display = 'block'; }
-                }
+            if (stopped()) return;   // a cancelled run never touches the dialog again
+            if (datFiles.length === 0) {
+                document.getElementById('downloadStatus').innerText = 'No files generated.';
+                document.getElementById('modalActions').style.display = 'flex';
+                document.getElementById('mainConfirmBtn').style.display = 'none';
+                var cb = document.getElementById('modalActions').querySelector('.btn-cancel');
+                if (cb) { cb.innerText = 'Close'; cb.className = 'btn-confirm'; cb.onclick = closeSync; cb.style.display = 'block'; }
                 return;
             }
             if (sdHandle) {
@@ -3241,6 +3586,7 @@
                     resetSDButton();
                     sdHandle = null;
                 }
+                if (stopped()) return;
             }
             if (sdHandle) {
                 var totalSizeMB = datFiles.reduce(function(s, f) { return s + f.data.length; }, 0) / 1048576;
@@ -3252,7 +3598,7 @@
                     '<div class="sync-info-row"><span>Files:</span><span style="font-size:10px;">' + datFiles.map(function(f) { return f.name; }).join(', ') + '</span></div>' +
                     '<div style="margin:6px 0; font-size:11px; color:#aaa;">\u26a0\ufe0f FREESPAC.E will be auto-deleted from SD card during sync. INAV will recreate it on next boot.</div>';
                 document.getElementById('downloadStatus').innerText = 'Syncing to SD card...';
-                await writeTerrainToSD(datFiles, startTime);
+                await writeTerrainToSD(datFiles, startTime, myRun);
             } else {
                 document.getElementById('downloadStatus').innerText = 'Generation complete!';
                 document.getElementById('modalActions').style.display = 'flex';
@@ -3260,7 +3606,7 @@
                 mainBtn2.innerText = '\ud83d\udcbe Download ZIP';
                 mainBtn2.className = 'btn-confirm';
                 mainBtn2.style.display = 'block';
-                mainBtn2.onclick = function() { downloadTerrainZip(datFiles); };
+                mainBtn2.onclick = function() { downloadTerrainZip(datFiles, myRun); };
                 var linkBtn2 = document.getElementById('terrainImportBtn');
                 if (!linkBtn2) {
                     linkBtn2 = document.createElement('button');
@@ -3276,7 +3622,8 @@
                         var btn = document.getElementById('linkSDBtn');
                         btn.innerText = getSDButtonLabel(true);
                         btn.classList.add('linked');
-                        await writeTerrainToSD(datFiles, Date.now());
+                        document.getElementById('modalActions').style.display = 'none';   // Cancel under the progress bar stays
+                        await writeTerrainToSD(datFiles, Date.now(), myRun);
                     } catch (e) { appendLog('SD card link cancelled.'); }
                 };
                 var cancelBtn2 = document.getElementById('modalActions').querySelector('.btn-cancel');
@@ -3303,6 +3650,10 @@
             }
             if (!fileHandles || fileHandles.length === 0) return;
             syncAborted = false;
+            var myRun = ++terrainRunId;
+            function stopped() { return syncAborted || myRun !== terrainRunId; }
+            terrainNotGenerated = 0;
+            terrainSeaUnchecked = 0;
             document.getElementById('modalHeader').innerText = 'Processing Terrain Files...';
             document.getElementById('modalActions').style.display = 'none';
             document.getElementById('overwriteSection').style.display = 'none';
@@ -3315,6 +3666,7 @@
             var datFiles = [];
             var hgtFiles = [];
             for (var fi = 0; fi < fileHandles.length; fi++) {
+                if (stopped()) return;
                 var file = await fileHandles[fi].getFile();
                 var nameLower = file.name.toLowerCase();
                 try {
@@ -3358,6 +3710,7 @@
                     }
                 } catch (e) {
                     appendLog('Error reading ' + file.name + ': ' + e.message, true);
+                    terrainNotGenerated++;
                 }
             }
             if (hgtFiles.length > 0) {
@@ -3367,12 +3720,13 @@
                 for (var hi = 0; hi < hgtFiles.length; hi++) {
                     var hf = hgtFiles[hi];
                     var match = hf.name.match(/([NS])(\d{2})([EW])(\d{3})/i);
-                    if (!match) { appendLog('Cannot parse coords from: ' + hf.name, true); continue; }
+                    if (!match) { appendLog('Cannot parse coords from: ' + hf.name, true); terrainNotGenerated++; continue; }
                     var hLat = (match[1].toUpperCase() === 'N' ? 1 : -1) * parseInt(match[2]);
                     var hLon = (match[3].toUpperCase() === 'E' ? 1 : -1) * parseInt(match[4]);
                     var hgtArr = (hf.data instanceof Uint8Array) ? hf.data : new Uint8Array(hf.data);
                     if (hgtArr.length !== SRTM_GRID * SRTM_GRID * 2) {
                         appendLog('Invalid HGT size for ' + hf.name + ': expected ' + (SRTM_GRID * SRTM_GRID * 2) + ', got ' + hgtArr.length, true);
+                        terrainNotGenerated++;
                         continue;
                     }
                     tileCache[hLat + '_' + hLon] = makeHgtView(hgtArr);
@@ -3380,23 +3734,28 @@
                     primaryTiles.push({ lat: hLat, lon: hLon, name: hf.name });
                 }
                 for (var pi = 0; pi < primaryTiles.length; pi++) {
-                    if (syncAborted) break;
+                    if (stopped()) return;
                     var pt = primaryTiles[pi];
                     document.getElementById('downloadStatus').innerText = 'Converting ' + pt.name + '...';
                     try {
                         var dat = await createDatFromHgt(pt.lat, pt.lon, tileCache, function(done, total) {
+                            if (stopped()) return;
                             document.getElementById('progressFill').style.width = ((done / total) * 100).toFixed(0) + '%';
                         });
+                        if (stopped()) return;
                         datFiles.push({ name: terrainDatFilename(pt.lat, pt.lon), data: dat });
                         appendLog('Converted: ' + terrainDatFilename(pt.lat, pt.lon) + ' (' + (dat.length / 1048576).toFixed(1) + ' MB)');
                     } catch (e) {
+                        if (stopped()) return;
                         appendLog('Conversion failed: ' + pt.name + ': ' + e.message, true);
+                        terrainNotGenerated++;
                     }
                 }
                 // Share imported HGT tiles with live altitude readout
                 Object.keys(tileCache).forEach(function(k) { liveAltCache[k] = tileCache[k]; });
                 updateHgtCacheInfo();
             }
+            if (stopped()) return;
             if (datFiles.length === 0) {
                 document.getElementById('downloadStatus').innerText = 'No ' + terrainExt() + ' files generated.';
                 document.getElementById('modalActions').style.display = 'flex';
@@ -3411,9 +3770,10 @@
                     var p2 = await sdHandle.queryPermission({ mode: 'readwrite' });
                     if (p2 !== 'granted') throw new Error('lost');
                 } catch (e) { resetSDButton(); sdHandle = null; }
+                if (stopped()) return;
             }
             if (sdHandle) {
-                await writeTerrainToSD(datFiles, startTime);
+                await writeTerrainToSD(datFiles, startTime, myRun);
             } else {
                 document.getElementById('downloadStatus').innerText = 'Processing complete!';
                 document.getElementById('modalActions').style.display = 'flex';
@@ -3421,7 +3781,7 @@
                 mainBtn3.innerText = '\ud83d\udcbe Download ZIP';
                 mainBtn3.className = 'btn-confirm';
                 mainBtn3.style.display = 'block';
-                mainBtn3.onclick = function() { downloadTerrainZip(datFiles); };
+                mainBtn3.onclick = function() { downloadTerrainZip(datFiles, myRun); };
                 var linkBtn3 = document.getElementById('terrainImportBtn');
                 if (!linkBtn3) {
                     linkBtn3 = document.createElement('button');
@@ -3437,7 +3797,8 @@
                         var btn = document.getElementById('linkSDBtn');
                         btn.innerText = getSDButtonLabel(true);
                         btn.classList.add('linked');
-                        await writeTerrainToSD(datFiles, Date.now());
+                        document.getElementById('modalActions').style.display = 'none';   // Cancel under the progress bar stays
+                        await writeTerrainToSD(datFiles, Date.now(), myRun);
                     } catch (e) { appendLog('SD card link cancelled.'); }
                 };
                 var cancelBtn3 = document.getElementById('modalActions').querySelector('.btn-cancel');
@@ -3464,15 +3825,15 @@
             var fileList = tiles.map(function(t) { return terrainDatFilename(t.lat, t.lon); });
             var totalSizeMB = tiles.reduce(function(s, t) { return s + estimateDatSizeMB(t.lat); }, 0).toFixed(0);
             var source = getTerrainSource();
-            var hgtSizeMB = (tiles.length * (source === 'reearth' ? 25 : 13)).toFixed(0);
+            var hgtSizeMB = tiles.reduce(function(s, t) { return s + (source === 'mapterhorn' ? mapterhornDownloadEstimateMB(t.lat) : 13); }, 0).toFixed(0);
 
             // Grids needed for the download estimate. SRTM downloads whole neighbor tiles
-            // too; Re:Earth fetches only thin edge strips for neighbors, so its estimate
+            // too; Mapterhorn fetches only thin edge strips for neighbors, so its estimate
             // counts the primary grids alone.
             var hgtKeysSet = new Set();
             tiles.forEach(function(t) {
                 hgtKeysSet.add(t.lat + '_' + t.lon);
-                if (source !== 'reearth') {
+                if (source !== 'mapterhorn') {
                     hgtKeysSet.add(t.lat + '_' + (t.lon + 1));
                     hgtKeysSet.add((t.lat + 1) + '_' + t.lon);
                     hgtKeysSet.add((t.lat + 1) + '_' + (t.lon + 1));
@@ -3481,12 +3842,12 @@
             var totalHgt = hgtKeysSet.size;
             var cachedSet = await hgtDbCachedSet();
             var cachedCount = 0;
-            hgtKeysSet.forEach(function(k) { if (cachedSet.has(source === 'reearth' ? 're_' + k : k)) cachedCount++; });
+            hgtKeysSet.forEach(function(k) { if (cachedSet.has(source === 'mapterhorn' ? TERRAIN_GRID_CACHE_PREFIX + k : k)) cachedCount++; });
             var cacheInfo = cachedCount > 0
                 ? (cachedCount === totalHgt
                     ? '<span style="color:#87b025;">All ' + totalHgt + ' elevation grid(s) cached — little or no download needed</span>'
                     : cachedCount + ' of ' + totalHgt + ' elevation grid(s) cached')
-                : '~' + hgtSizeMB + ' MB' + (source === 'reearth' ? '' : ' compressed');
+                : '~' + hgtSizeMB + ' MB' + (source === 'mapterhorn' ? '' : ' compressed');
 
             document.getElementById('modalHeader').innerText = 'INAV Terrain Generator';
             document.getElementById('overwriteSection').style.display = sdHandle ? 'flex' : 'none';
@@ -3499,9 +3860,9 @@
                 '<div class="sync-info-row"><span>Elevation Data:</span><span>' + cacheInfo + '</span></div>' +
                 '<div class="sync-info-row"><span>Files:</span><span style="font-size:10px;">' + fileList.join(', ') + '</span></div>' +
                 '<div style="margin:10px 0 0 0; font-size:12px; color:#aaa; line-height:1.5;">' +
-                (source === 'reearth'
-                    ? 'Source: Re:Earth Terrain · Mapterhorn (CC BY 4.0) — Copernicus-based, 30m<br>' +
-                      '<span style="color:#ff9800;">Best-effort service — data as-is; verify terrain clearance before flight.</span><br>' +
+                (source === 'mapterhorn'
+                    ? 'Source: Mapterhorn — Copernicus GLO-30 + national models, 30m · <a href="https://mapterhorn.com/attribution" target="_blank" style="color:#87b025;">sources</a><br>' +
+                      '<span style="color:#ff9800;">Free service without guarantees — data as-is; verify terrain clearance before flight.</span><br>' +
                       '<span style="font-size:9px; color:#777;">' + COPERNICUS_NOTICE_1 + '. ' + COPERNICUS_NOTICE_2 + '.</span><br>'
                     : 'Source: NASA SRTM 30m between 60°N and 56°S; coarse fill data beyond<br>') +
                 (sdHandle

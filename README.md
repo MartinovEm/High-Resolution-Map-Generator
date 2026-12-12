@@ -1,6 +1,6 @@
 ## High-Resolution Map Generator
 
-This is a web-based tool for generating and exporting 100x100 map tiles from high-resolution map providers, designed for RC pilots and hobbyists using **b14ckyy ETHOS Mapping Widget** or **Yaapu mapping widgets** on their radios. It also supports generating **Terrain** elevation data files for INAV flight controllers (**.TER**, the default) or ArduPilot (**.DAT**), from either **Re:Earth** (default) or **NASA SRTM** elevation data. A **Custom Tile Export** delivers full-resolution 256x256 tiles as a ZIP, for use in other map software. It enables quick, straightforward operation by selection of a flying area and direct download of compatible map tiles or terrain files to your SD card or as a ZIP file for later transfer.
+This is a web-based tool for generating and exporting 100x100 map tiles from high-resolution map providers, designed for RC pilots and hobbyists using **b14ckyy ETHOS Mapping Widget** or **Yaapu mapping widgets** on their radios. It also supports generating **Terrain** elevation data files for INAV flight controllers (**.TER**, the default) or ArduPilot (**.DAT**), from either **Mapterhorn** (default) or **NASA SRTM** elevation data. A **Custom Tile Export** delivers full-resolution 256x256 tiles as a ZIP, for use in other map software. It enables quick, straightforward operation by selection of a flying area and direct download of compatible map tiles or terrain files to your SD card or as a ZIP file for later transfer.
 
 ⚠️ **You can use the tool online without downloading** by visiting: [https://martinovem.github.io/High-Resolution-Map-Generator/](https://martinovem.github.io/High-Resolution-Map-Generator/)
 
@@ -91,7 +91,7 @@ Generate terrain elevation files on a 1 arc-second (~30 m) grid. The files go on
 
 | Source | Coverage | Notes |
 |---|---|---|
-| **Re:Earth Terrain** (default) | global up to 85°N/S | [Re:Earth](https://terrain.reearth.land/) · Mapterhorn (CC BY 4.0); Copernicus GLO-30 + ~150 national models, more accurate on bare earth |
+| **Mapterhorn** (default) | global up to 85°N/S | [Mapterhorn](https://mapterhorn.com/) — Copernicus GLO-30 + ~150 national models, more accurate on bare earth; if its tile server does not answer, the same data is read from its [Source Cooperative](https://source.coop/mapterhorn/mapterhorn) mirror |
 | NASA / Mapzen SRTM1 | real SRTM 60°N – 56°S; coarse fill data beyond (errors of tens to hundreds of metres) | Mapzen/Tilezen terrain tiles ([NASA SRTM](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-digital-elevation-shuttle-radar-topography-mission-srtm-1), GMTED2010, ETOPO1) |
 
 **Details**
@@ -99,8 +99,8 @@ Generate terrain elevation files on a 1 arc-second (~30 m) grid. The files go on
 | Detail | Value |
 |---|---|
 | **Output format** | `.TER` (INAV Terrain, default) or `.DAT` (ArduPilot) — selectable in the tool |
-| **Data source** | Re:Earth (default) or NASA / Mapzen SRTM1 — selectable in the tool |
-| **Resolution** | 1 arc-second (~30 m) grid — real 30 m data from Re:Earth, and from SRTM only between 60°N and 56°S |
+| **Data source** | Mapterhorn (default) or NASA / Mapzen SRTM1 — selectable in the tool |
+| **Resolution** | 1 arc-second (~30 m) grid — real 30 m data from Mapterhorn, and from SRTM only between 60°N and 56°S |
 | **Output** | One file per 1°×1° grid square (~111 km), e.g. `N42E023.TER` |
 | **Output location** | FC SD card root (e.g. `G:\N42E023.TER`) |
 | **File size** | ~30 MB per tile |
@@ -111,12 +111,12 @@ Generate terrain elevation files on a 1 arc-second (~30 m) grid. The files go on
 
 The elevation sources were validated against **ICESat-2** — NASA's satellite laser altimeter (~10–15 cm accurate), the reference the scientific literature uses. Sampled at the ICESat-2 bare-earth laser points over test regions in Bulgaria, the sources rank by mean absolute error:
 
-- **Re:Earth** (default) — **~1.1 m**
-- **Copernicus GLO-30** — **~1.1 m** (on par with Re:Earth; used by native tools such as the INAV Configurator, not available to this browser tool)
+- **Mapterhorn** (default) — **~1.1 m** (shown as Re:Earth in the chart below: Re:Earth Terrain serves Mapterhorn's data)
+- **Copernicus GLO-30** — **~1.1 m** (on par with Mapterhorn; used by native tools such as the INAV Configurator, not available to this browser tool)
 - **SRTM / Mapzen** — **~2.0 m**
 - **JAXA / ALOS** (the ArduPilot terrain server's source) — **~3.0 m**
 
-So **Re:Earth is roughly twice as accurate as SRTM** on bare ground and is the most accurate source this tool can use. Differences are small in absolute terms (1–3 m); all sources are usable for terrain-following clearance, but Re:Earth (default) is the best available. Accuracy varies with terrain, vegetation and snow — these figures are for the tested mid-latitude regions, not a global guarantee.
+So **Mapterhorn is roughly twice as accurate as SRTM** on bare ground and is the most accurate source this tool can use. Differences are small in absolute terms (1–3 m); all sources are usable for terrain-following clearance, but Mapterhorn (default) is the best available. Accuracy varies with terrain, vegetation and snow — these figures are for the tested mid-latitude regions, not a global guarantee.
 
 <img width="1920" height="720" alt="image" src="https://github.com/user-attachments/assets/f5932659-0ec2-4d29-a654-9fadaa112e1d" />
 
@@ -143,7 +143,7 @@ So **Re:Earth is roughly twice as accurate as SRTM** on bare ground and is the m
 5. **Set Provider and Map Type**
 	- For b14ckyy, Yaapu and Custom Tile Export targets, select the map provider and type.
 	- If you choose **MapTiler**, paste your free MapTiler API key into the box that appears — you only need to enter it once. Get a free key at [maptiler.com](https://www.maptiler.com/).
-	- For **Terrain**, use the **Provider** picker to choose the elevation source — **Re:Earth** (default) or **Mapzen (NASA) SRTM** — and the **Output Format** picker to choose **.TER (INAV Terrain)** (default) or **.DAT (ArduPilot)**. The map is automatically set to OSM (map tiles are not exported — only elevation data).
+	- For **Terrain**, use the **Provider** picker to choose the elevation source — **Mapterhorn** (default) or **Mapzen (NASA) SRTM** — and the **Output Format** picker to choose **.TER (INAV Terrain)** (default) or **.DAT (ArduPilot)**. The map is automatically set to OSM (map tiles are not exported — only elevation data).
 
 6. **Set Zoom Levels**
 	- Adjust the minimum and maximum zoom levels for the tiles exported. Range 1-20.
@@ -177,7 +177,7 @@ So **Re:Earth is roughly twice as accurate as SRTM** on bare ground and is the m
 
 	 - **For Custom Tile Export:** Set the export folder, tile path order and image format, then click "Export as ZIP" and confirm with "Download ZIP".
 
-	 - **For Terrain:** Click "Sync to SD Card" to generate the terrain files in the selected **Output Format** (`.TER` or `.DAT`). The tool downloads elevation data from the selected source (Re:Earth or SRTM), converts it, and writes the files directly to the flight controller SD card root. If no SD card is linked, a ZIP file (`INAV_Terrain_ReEarth.zip` or `INAV_Terrain_SRTM.zip`) will be offered for download. A 1°×1° grid overlay on the map shows which tiles will be generated. Each tile is approximately 30 MB.
+	 - **For Terrain:** Click "Sync to SD Card" to generate the terrain files in the selected **Output Format** (`.TER` or `.DAT`). The tool downloads elevation data from the selected source (Mapterhorn or SRTM), converts it, and writes the files directly to the flight controller SD card root. If no SD card is linked, a ZIP file (`INAV_Terrain_Mapterhorn.zip` or `INAV_Terrain_SRTM.zip`) will be offered for download. A 1°×1° grid overlay on the map shows which tiles will be generated. Each tile is approximately 30 MB.
 
 	<img width="2559" height="1599" alt="generating_terrain_files" src="https://github.com/user-attachments/assets/966c4aa0-7492-43a9-99a2-2593e7df2ea1" />
 
@@ -186,7 +186,7 @@ So **Re:Earth is roughly twice as accurate as SRTM** on bare ground and is the m
 
 11. **Transfer to Device**
 	 - **b14ckyy / Yaapu:** If you downloaded a ZIP, extract it and copy the extracted folder `ethosmaps` or `yaapu` to your radio's SD card → `bitmaps/`
-	 - **Terrain:** If you downloaded a ZIP, extract the terrain files and copy them to the root of the flight controller's SD card (e.g. `N42E023.TER` or `N42E023.DAT`). The Re:Earth ZIP also includes a `NOTICE.txt` with the required data attribution — keep it with the files if you redistribute them.
+	 - **Terrain:** If you downloaded a ZIP, extract the terrain files and copy them to the root of the flight controller's SD card (e.g. `N42E023.TER` or `N42E023.DAT`). The Mapterhorn ZIP also includes a `NOTICE.txt` with the required data attribution — keep it with the files if you redistribute them.
 
 	 **SD Card Preparation (Terrain only):**
 	 - Format the SD card using the official [SD Memory Card Formatter](https://www.sdcard.org/downloads/formatter/sd-memory-card-formatter-for-windows-download/) (max 4 GB partition recommended). This ensures correct alignment and a compatible file system.
@@ -212,7 +212,7 @@ So **Re:Earth is roughly twice as accurate as SRTM** on bare ground and is the m
 
 - **Geolocation:** The app can center the map on your current location, but for security reasons, browser geolocation permission is only requested for 10 seconds per session.
 - **Yaapu Output Folders:** Even when using ESRI or OSM as the provider, the Yaapu output folders will always be named as if they are Google map types. This is required for Yaapu compatibility.
-- **Terrain Source Warnings & Fallback:** With **SRTM**, beyond 60°N–56°S a warning says the server only has coarse fill data there; with **Re:Earth**, a warning is shown beyond 85° latitude (no data there). If **Re:Earth** is unreachable during a generation, the tool asks before switching to SRTM — it never changes the source silently.
+- **Terrain Source Warnings & Fallback:** With **SRTM**, beyond 60°N–56°S a warning says the server only has coarse fill data there; with **Mapterhorn**, a warning is shown beyond 85° latitude (no data there). Tiles Mapterhorn does not have are open sea and count as 0 m. If neither Mapterhorn nor its mirror answers during a generation, the tool asks before switching to SRTM — it never changes the source silently.
 - **Terrain Elevation Cache:** Downloaded elevation grids are cached locally in the browser using IndexedDB (~25 MB per grid), kept separate per source. Repeat generations for nearby or overlapping areas are fast — the data is reused without re-downloading. You can clear the cache from the sidebar.
 - **Terrain Live Altitude:** After generating terrain files, you can enable the "Live Altitude" toggle to see real-time ground elevation under your cursor. This uses the locally cached elevation data — no additional server requests are made.
 
@@ -223,14 +223,14 @@ So **Re:Earth is roughly twice as accurate as SRTM** on bare ground and is the m
 Map tiles are © their respective providers (OpenStreetMap, Esri, Google, MapTiler). Terrain elevation
 data is credited as follows:
 
-- **Re:Earth Terrain · Mapterhorn (CC BY 4.0)** — see the full source list at [mapterhorn.com/attribution](https://mapterhorn.com/attribution/). Re:Earth Terrain is a best-effort community service, provided without warranty; always verify terrain clearance before flight.
-- The Re:Earth terrain output is derived largely from Copernicus data:
+- **Mapterhorn** — elevation from Copernicus GLO-30 and ~150 national models; the sources and their licences are listed at [mapterhorn.com/attribution](https://mapterhorn.com/attribution). Mapterhorn is a free service without guarantees; always verify terrain clearance before flight.
+- The Mapterhorn terrain output is derived largely from Copernicus data:
   > produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved
   >
   > The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30
 - **SRTM source:** Mapzen/Tilezen "Terrain Tiles" on AWS — NASA SRTM between 60°N and 56°S, coarse GMTED2010 / ETOPO1 fill data elsewhere. GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey; ETOPO1 courtesy of NOAA.
 
-This project is not endorsed by or affiliated with Re:Earth, Mapterhorn, Copernicus, ESA, or NASA.
+This project is not endorsed by or affiliated with Mapterhorn, Source Cooperative, Copernicus, ESA, or NASA.
 
 ---
 
