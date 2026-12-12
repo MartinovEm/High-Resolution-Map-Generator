@@ -30,7 +30,7 @@ This is a web-based tool for generating and exporting 100x100 map tiles from hig
 - **Web-based, No Installation:** Download and open the HTML file in your browser.
 - **Area Selection:** Draw a rectangle on the map to select your area of interest.
 - **Editing Tools:** Edit or clear the selected area easily.
-- **Measurement Tool:** Measure distances directly on the map.
+- **Measurement Tool:** Click "📏 Measure", then click the map to add numbered points. Every segment shows its length; once there are two or more segments, the last one also shows the total (Σ). Drag a point to move it. Right-click a point to remove it, right-click the map to clear all points, and right-click again (or press Esc) to turn the ruler off. Distances follow the area unit selected at the top left (km² or ha → km/m, mi² or acre → mi/ft).
 - **Full Screen Mode:** Expand the map for easier area selection.
 - **Mobile Device Compatibility:** Responsive design for phones and tablets. Desktop version auto-hides left-sided panel in monitors smaller than 13".
 - **Settings Memory:** Option to remember your settings for future sessions.

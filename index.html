@@ -162,9 +162,17 @@
         .location-control .pin-body { stroke: currentColor; stroke-width: 2.1; fill: none; stroke-linecap: round; stroke-linejoin: round; }
         .location-control .pin-core { fill: #1e1e1e; }
         
-        #hud-measure-popup { position: absolute; top: 50%; left: 50%; transform: translate(25px, -25px); background: rgba(30, 30, 30, 0.7) !important; border: 2px solid #87b025 !important; border-radius: 4px !important; color: #fff !important; box-shadow: 0 0 10px rgba(0,0,0,0.5); padding: 4px 8px; z-index: 1001; font-family: 'Consolas', monospace; font-size: 12px; font-weight: bold; pointer-events: none; display: none; white-space: nowrap; }
+        /* Measuring tool (ruler): numbered green points, a dashed line, the length on every segment */
+        .ruler-pin, .ruler-label-wrap { background: none !important; border: none !important; }
+        .ruler-dot { width: 22px; height: 22px; border-radius: 50%; background: #87b025; border: 2px solid #fff; box-shadow: 0 0 0 1.5px #1e1e1e, 0 1px 4px rgba(0,0,0,0.6); color: #1e1e1e; font: 800 12px 'Segoe UI', Tahoma, sans-serif; display: flex; align-items: center; justify-content: center; box-sizing: border-box; cursor: move; }
+        .ruler-label { display: inline-block; transform: translate(-50%, -150%); background: rgba(30, 30, 30, 0.85); border: 1px solid #87b025; border-radius: 3px; color: #fff; font-family: 'Consolas', monospace; font-size: 11px; font-weight: bold; padding: 2px 6px; white-space: nowrap; box-shadow: 0 0 4px rgba(0,0,0,0.5); pointer-events: none; }
+        .ruler-label b { color: #b5e04a; }
+        .ruler-line { stroke: #87b025; }
+        .dark-contrast-theme .ruler-line { stroke: #ffffff; }
+        .dark-contrast-theme .ruler-label { border-color: #ffffff; }
+        #map.ruler-on, #map.ruler-on.leaflet-grab { cursor: crosshair; }
 
-        .dark-contrast-theme .side-label, .dark-contrast-theme #hud-measure-popup, .dark-contrast-theme .leaflet-control-scale-line, .dark-contrast-theme #mouse-coords, .dark-contrast-theme #zoom-display-map, .dark-contrast-theme #measure-btn-map, .dark-contrast-theme #fullscreen-btn-map, .dark-contrast-theme .leaflet-control-geocoder { border-color: #ffffff !important; }
+        .dark-contrast-theme .side-label, .dark-contrast-theme .leaflet-control-scale-line, .dark-contrast-theme #mouse-coords, .dark-contrast-theme #zoom-display-map, .dark-contrast-theme #measure-btn-map, .dark-contrast-theme #fullscreen-btn-map, .dark-contrast-theme .leaflet-control-geocoder { border-color: #ffffff !important; }
         .dark-contrast-theme #crosshair, .dark-contrast-theme #zoom-display-map, .dark-contrast-theme #measure-btn-map, .dark-contrast-theme #fullscreen-btn-map { color: #ffffff !important; }
         .dark-contrast-theme .measuring-addon { border-right-color: rgba(255, 255, 255, 0.5); color: #fff; }
         .dark-contrast-theme #measure-btn-map.active { background: #ffffff !important; color: #000000 !important; }
@@ -318,7 +326,6 @@
 
     <div id="map" oncontextmenu="return false;">
         <div id="crosshair">+</div>
-        <div id="hud-measure-popup">0m / 0ft</div>
         <div id="syncDockMapHost"></div>
         <div id="mouse-coords"><span id="measure-output" class="measuring-addon" style="display:none">0m / 0ft</span><span id="coords-output">Lat: 0.0000, Lng: 0.0000</span><span id="alt-output" style="display:none">Alt: —</span></div>
         <div id="zoom-display-map">Zoom: 12</div>
@@ -915,7 +922,7 @@
         }, 1500);
 
         /* Toggle all interactive zoom mechanisms together from one checkbox. */
-        function toggleZoomLock() { const isLocked = document.getElementById('zoomLockToggle').checked; const toggle = isLocked ? 'disable' : 'enable'; ['scrollWheelZoom', 'doubleClickZoom', 'touchZoom', 'boxZoom', 'keyboard'].forEach(m => map[m][toggle]()); if (map.zoomControl) map.zoomControl[toggle](); }
+        function toggleZoomLock() { const isLocked = document.getElementById('zoomLockToggle').checked; const toggle = isLocked ? 'disable' : 'enable'; ['scrollWheelZoom', 'doubleClickZoom', 'touchZoom', 'boxZoom', 'keyboard'].forEach(m => { if (m === 'doubleClickZoom' && isMeasuring) { ruler.dblZoomOff = !isLocked; return; } map[m][toggle](); }); if (map.zoomControl) map.zoomControl[toggle](); }
 
         /* Middle-mouse drag emulates a pan tool on desktop. */
         const mapContainer = document.getElementById('map');
@@ -924,9 +931,18 @@
         window.addEventListener('mousemove', e => { if (isMiddleDragging) { map.panBy([lastMousePos.x - e.clientX, lastMousePos.y - e.clientY], { animate: false }); lastMousePos = { x: e.clientX, y: e.clientY }; } });
         window.addEventListener('mouseup', e => { if (e.button === 1 && isMiddleDragging) { isMiddleDragging = false; mapContainer.style.cursor = ''; } });
 
-        /* Right-click is repurposed to cancel measure/draw actions or clear the active area box. */
+        /* Right-click is repurposed to cancel measure/draw actions or clear the active area box. While measuring: on a
+           point it removes that point; on the map it clears all points, and once none are left it turns the ruler off. */
         mapContainer.addEventListener('contextmenu', e => {
-            e.preventDefault(); if (isMeasuring) { toggleMeasure(); return; } 
+            e.preventDefault();
+            if (isMeasuring) {
+                var hit = ruler.pins.find(function(m) { var el = m.getElement(); return el && el.contains(e.target); });
+                if (hit) rulerRemove(hit);
+                else if (ruler.pins.length) { rulerClear(); rulerSync(); }
+                else toggleMeasure();
+                return;
+            }
+
             if (drawnItems.getLayers().length > 0) { drawnItems.clearLayers(); if (labels.width) { map.removeLayer(labels.width); map.removeLayer(labels.height); labels = {width:null,height:null}; } document.getElementById('status').innerText = "Area removed."; if (isTerrainMode()) updateTerrainGrid(); drawControl._toolbars.draw._modes.rectangle.handler.enable(); return; } 
             const handler = drawControl._toolbars.draw._modes.rectangle.handler; if (handler.enabled()) handler.disable();
         });
@@ -1205,6 +1221,7 @@
             const useImperial = (currentAreaUnit === 'mi2' || currentAreaUnit === 'acre');
             scaleControl = L.control.scale({ imperial: useImperial, metric: !useImperial, position: 'bottomleft' });
             scaleControl.addTo(map);
+            if (isMeasuring) rulerSync();
             triggerUpdate();
         };
 
@@ -1263,7 +1280,9 @@
         });
 
         /* Measurement and geolocation tools live outside the export pipeline but share the same map UI. */
-        let isMeasuring = false, measureStart = null, measureLine = null;
+        let isMeasuring = false;
+        // Ruler: click the map to add numbered points; each segment shows its length, the last one also the total (Σ).
+        const ruler = { pins: [], labels: [], line: null, dblZoomOff: false };
         const locationMarkerIcon = L.divIcon({
             className: 'location-marker',
             html: `<svg width="25" height="41" viewBox="0 0 25 41" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -1346,13 +1365,84 @@
             );
         }
 
-        /* Toggle live center-to-center distance measurement. */
-        function toggleMeasure() { 
-            isMeasuring = !isMeasuring; 
-            const btn = document.getElementById('measure-btn-map'), pop = document.getElementById('hud-measure-popup'), addon = document.getElementById('measure-output'); 
-            if (isMeasuring) { btn.classList.add('active'); measureStart = map.getCenter(); pop.style.display = 'block'; addon.style.display = 'inline-block'; pop.innerText = "0m / 0ft"; addon.innerText = "0m / 0ft"; } 
-            else { btn.classList.remove('active'); measureStart = null; pop.style.display = 'none'; addon.style.display = 'none'; if (measureLine) { map.removeLayer(measureLine); measureLine = null; } } 
+        function rulerIcon(n) {
+            return L.divIcon({ className: 'ruler-pin', html: '<div class="ruler-dot">' + n + '</div>', iconSize: [22, 22], iconAnchor: [11, 11] });
         }
+        /* Redraw the line, the segment labels (the last one with the total) and the total in the coordinates box. */
+        function rulerSync() {
+            var pts = ruler.pins.map(function(m) { return m.getLatLng(); });
+            if (!ruler.line) ruler.line = L.polyline([], { className: 'ruler-line', weight: 3, dashArray: '6, 6', interactive: false }).addTo(map);
+            ruler.line.setLatLngs(pts);
+            var n = Math.max(0, pts.length - 1), total = 0;
+            while (ruler.labels.length > n) map.removeLayer(ruler.labels.pop());
+            for (var i = 0; i < n; i++) {
+                var d = pts[i].distanceTo(pts[i + 1]);
+                total += d;
+                var html = formatDistance(d);
+                if (i === n - 1 && n >= 2) html += ' / <b>Σ ' + formatDistance(total) + '</b>';   // the total from the 2nd segment on
+                var mid = map.unproject(map.project(pts[i], 0).add(map.project(pts[i + 1], 0)).divideBy(2), 0);   // the middle of the drawn (straight on screen) line
+                var icon = L.divIcon({ className: 'ruler-label-wrap', html: '<span class="ruler-label">' + html + '</span>', iconSize: [0, 0] });
+                if (ruler.labels[i]) ruler.labels[i].setLatLng(mid).setIcon(icon);
+                else ruler.labels.push(L.marker(mid, { icon: icon, interactive: false, keyboard: false }).addTo(map));
+            }
+            var out = document.getElementById('measure-output'), text = n ? 'Σ ' + formatDistance(total) : '📏 click the map';
+            if (out && out.innerText !== text) { out.innerText = text; updateSyncDockBottomAlignment(); }   // the coordinates box changed width: keep the docked Sync button clear of it
+        }
+        function rulerAdd(latlng) {
+            var m = L.marker(latlng, { icon: rulerIcon(ruler.pins.length + 1), draggable: true, keyboard: false, zIndexOffset: 1000 });
+            m.on('drag', rulerSync);
+            m.addTo(map);
+            ruler.pins.push(m);
+            rulerSync();
+        }
+        function rulerRemove(m) {
+            var i = ruler.pins.indexOf(m);
+            if (i < 0) return;
+            map.removeLayer(m);
+            ruler.pins.splice(i, 1);
+            ruler.pins.forEach(function(p, k) { p.setIcon(rulerIcon(k + 1)); });   // renumber
+            rulerSync();
+        }
+        function rulerClear() {
+            ruler.pins.forEach(function(m) { map.removeLayer(m); });
+            ruler.labels.forEach(function(l) { map.removeLayer(l); });
+            ruler.pins = [];
+            ruler.labels = [];
+            if (ruler.line) { map.removeLayer(ruler.line); ruler.line = null; }
+        }
+        /* Turn the ruler on or off; off removes the measurement. */
+        function toggleMeasure() {
+            isMeasuring = !isMeasuring;
+            const btn = document.getElementById('measure-btn-map'), addon = document.getElementById('measure-output');
+            if (isMeasuring) {
+                btn.classList.add('active');
+                addon.style.display = 'inline-block';
+                mapContainer.classList.add('ruler-on');
+                var rh = drawControl._toolbars.draw._modes.rectangle.handler;
+                if (rh.enabled()) rh.disable();   // a click now places a point, not a rectangle corner
+                if (map.doubleClickZoom.enabled()) { map.doubleClickZoom.disable(); ruler.dblZoomOff = true; }   // a double click = two points
+                rulerSync();
+            } else {
+                btn.classList.remove('active');
+                addon.style.display = 'none';
+                mapContainer.classList.remove('ruler-on');
+                if (ruler.dblZoomOff && !document.getElementById('zoomLockToggle').checked) map.doubleClickZoom.enable();
+                ruler.dblZoomOff = false;
+                rulerClear();
+            }
+            updateSyncDockBottomAlignment();   // the coordinates box changed width: keep the docked Sync button clear of it
+        }
+        map.on('click', function(e) {
+            var t = e.originalEvent && e.originalEvent.target;   // only clicks on the map itself, not on the buttons and boxes on top of it
+            if (!isMeasuring || (t && t.closest('.ruler-pin'))) return;   // a click on a point (without dragging it) adds no new point
+            if (!t || t === mapContainer || map.getPane('mapPane').contains(t)) rulerAdd(e.latlng);
+        });
+        map.on('draw:drawstart', function() { if (isMeasuring) toggleMeasure(); });   // drawing a rectangle ends the measuring
+        document.addEventListener('keydown', function(e) {
+            var t = e.target;   // Esc while typing in a text box (search, folder name, key) belongs to that box, not to the ruler
+            var typing = t && (t.isContentEditable || t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && /^(text|search|password|number|email|url|tel)$/i.test(t.type)));
+            if (e.key === 'Escape' && isMeasuring && !typing) toggleMeasure();
+        });
         var liveAltEnabled = false;
         var liveAltCache = {};
         var liveAltTimer = null, liveAltSeq = 0;   // Mapterhorn readout: pending lookup and the number of the latest one
@@ -1691,7 +1781,6 @@
             liveAltSeq++;
             if (liveAltFromMapterhorn()) document.getElementById('alt-output').innerText = 'Alt: —';
         });
-        map.on('move', () => { if (isMeasuring && measureStart) { const currentCenter = map.getCenter(); const distM = measureStart.distanceTo(currentCenter); const combined = `${Math.round(distM)}m / ${Math.round(distM*3.28)}ft`; document.getElementById('hud-measure-popup').innerText = combined; document.getElementById('measure-output').innerText = combined; if (measureLine) map.removeLayer(measureLine); measureLine = L.polyline([measureStart, currentCenter], {color: mapContainer.classList.contains('dark-contrast-theme') ? '#fff' : '#87b025', weight: 3, dashArray: '5, 5'}).addTo(map); } });
 
         /* Export pipeline state and throttling configuration. */
         let zipCache = {}, syncAborted = false;
