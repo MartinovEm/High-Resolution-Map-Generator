@@ -86,7 +86,7 @@ Generate terrain elevation files on a 1 arc-second (~30 m) grid. The files go on
 | Format | For | Notes |
 |---|---|---|
 | **`.TER` (INAV Terrain)** — default | INAV (10+) | 28×32 heights packed as 10-bit offsets in 2 m steps above a per-block base |
-| `.DAT` (ArduPilot) | ArduPilot | 28×32 int16 heights; the ArduPilot-compatible format |
+| `.DAT` (ArduPilot, 30m) | ArduPilot | 28×32 int16 heights; the ArduPilot-compatible format. Goes in the `APM/TERRAIN` folder of the SD card; set `TERRAIN_SPACING = 30` in ArduPilot (its default is 100) |
 
 **Elevation source**
 
@@ -103,7 +103,7 @@ Generate terrain elevation files on a 1 arc-second (~30 m) grid. The files go on
 | **Data source** | Mapterhorn (default) or NASA / Mapzen SRTM1 — selectable in the tool |
 | **Resolution** | 1 arc-second (~30 m) grid — real 30 m data from Mapterhorn, and from SRTM only between 60°N and 56°S |
 | **Output** | One file per 1°×1° grid square (~111 km), e.g. `N42E023.TER` |
-| **Output location** | FC SD card root (e.g. `G:\N42E023.TER`) |
+| **Output location** | `.TER`: FC SD card root (e.g. `G:\N42E023.TER`); `.DAT`: the `APM\TERRAIN` folder (e.g. `G:\APM\TERRAIN\N42E023.DAT`) |
 | **File size** | ~30 MB per tile |
 | **Format** | 2048-byte blocks with CRC-16/XMODEM checksums; `.TER` packs 28×32 heights as 10-bit offsets in 2 m steps above a per-block base, `.DAT` stores 28×32 int16 heights |
 | **Ocean depths** | clamped to 0 m |
@@ -144,7 +144,7 @@ So **Mapterhorn is roughly twice as accurate as SRTM** on bare ground and is the
 5. **Set Provider and Map Type**
 	- For b14ckyy, Yaapu and Custom Tile Export targets, select the map provider and type.
 	- If you choose **MapTiler**, paste your free MapTiler API key into the box that appears — you only need to enter it once. Get a free key at [maptiler.com](https://www.maptiler.com/).
-	- For **Terrain**, use the **Provider** picker to choose the elevation source — **Mapterhorn** (default) or **Mapzen (NASA) SRTM** — and the **Output Format** picker to choose **.TER (INAV Terrain)** (default) or **.DAT (ArduPilot)**. The map is automatically set to OSM (map tiles are not exported — only elevation data).
+	- For **Terrain**, use the **Provider** picker to choose the elevation source — **Mapterhorn** (default) or **Mapzen (NASA) SRTM** — and the **Output Format** picker to choose **.TER (INAV Terrain)** (default) or **.DAT (ArduPilot, 30m)**. The map is automatically set to OSM (map tiles are not exported — only elevation data).
 
 6. **Set Zoom Levels**
 	- Adjust the minimum and maximum zoom levels for the tiles exported. Range 1-20.
@@ -178,7 +178,7 @@ So **Mapterhorn is roughly twice as accurate as SRTM** on bare ground and is the
 
 	 - **For Custom Tile Export:** Set the export folder, tile path order and image format, then click "Export as ZIP" and confirm with "Download ZIP".
 
-	 - **For Terrain:** Click "Sync to SD Card" to generate the terrain files in the selected **Output Format** (`.TER` or `.DAT`). The tool downloads elevation data from the selected source (Mapterhorn or SRTM), converts it, and writes each file directly to the flight controller SD card root as soon as it is ready. If no SD card is linked, a ZIP file (`INAV_Terrain_Mapterhorn.zip` or `INAV_Terrain_SRTM.zip`) will be offered for download. For a large area (more than ~500 MB of files), Chrome and Edge first ask where to save the ZIP and write each file straight into it, so the size does not depend on the browser's memory (ZIP64 above 4 GB); other browsers build the ZIP in memory and warn about large areas. A 1°×1° grid overlay on the map shows which tiles will be generated. Each tile is approximately 30 MB.
+	 - **For Terrain:** Click "Sync to SD Card" to generate the terrain files in the selected **Output Format** (`.TER` or `.DAT`). The tool downloads elevation data from the selected source (Mapterhorn or SRTM), converts it, and writes each file directly to the flight controller SD card as soon as it is ready — `.TER` to the card root, `.DAT` to its `APM/TERRAIN` folder. If no SD card is linked, a ZIP file (`INAV_Terrain_Mapterhorn.zip` / `INAV_Terrain_SRTM.zip` for `.TER`, `ArduPilot_Terrain_Mapterhorn.zip` / `ArduPilot_Terrain_SRTM.zip` for `.DAT`) will be offered for download. For a large area (more than ~500 MB of files), Chrome and Edge first ask where to save the ZIP and write each file straight into it, so the size does not depend on the browser's memory (ZIP64 above 4 GB); other browsers build the ZIP in memory and warn about large areas. A 1°×1° grid overlay on the map shows which tiles will be generated. Each tile is approximately 30 MB.
 
 	<img width="2559" height="1599" alt="generating_terrain_files" src="https://github.com/user-attachments/assets/966c4aa0-7492-43a9-99a2-2593e7df2ea1" />
 
@@ -187,11 +187,13 @@ So **Mapterhorn is roughly twice as accurate as SRTM** on bare ground and is the
 
 11. **Transfer to Device**
 	 - **b14ckyy / Yaapu:** If you downloaded a ZIP, extract it and copy the extracted folder `ethosmaps` or `yaapu` to your radio's SD card → `bitmaps/`
-	 - **Terrain:** If you downloaded a ZIP, extract the terrain files and copy them to the root of the flight controller's SD card (e.g. `N42E023.TER` or `N42E023.DAT`). The Mapterhorn ZIP also includes a `NOTICE.txt` with the required data attribution — keep it with the files if you redistribute them.
+	 - **Terrain (INAV, `.TER`):** If you downloaded a ZIP, extract the terrain files and copy them to the root of the flight controller's SD card (e.g. `N42E023.TER`). Then enable terrain in the INAV CLI: `set terrain_enabled = ON`, `save`.
+	 - **Terrain (ArduPilot, `.DAT`):** If you downloaded a ZIP, extract it and copy its `APM` folder to the root of the SD card, so the files end up in `APM/TERRAIN` (e.g. `APM/TERRAIN/N42E023.DAT`) — ArduPilot does not read terrain files from the card root. Then set the parameters `TERRAIN_ENABLE = 1` and `TERRAIN_SPACING = 30` (the files have a 30 m grid; with ArduPilot's default of 100 it ignores them and downloads its own data) and reboot the flight controller. If ArduPilot already downloaded files with the same names, replace them.
+	 - The Mapterhorn ZIP also includes a `NOTICE.txt` with the required data attribution — keep it with the files if you redistribute them.
 
 	 **SD Card Preparation (Terrain only):**
-	 - Format the SD card using the official [SD Memory Card Formatter](https://www.sdcard.org/downloads/formatter/sd-memory-card-formatter-for-windows-download/) (max 4 GB partition recommended). This ensures correct alignment and a compatible file system.
-	 - Before copying the terrain files, delete the `FREESPAC.E` file from the SD card root. INAV uses this file to track free space — without deleting it, the card may appear full. INAV will automatically recreate it on the next startup.
+	 - Format the SD card using the official [SD Memory Card Formatter](https://www.sdcard.org/downloads/formatter/sd-memory-card-formatter-for-windows-download/) (max 4 GB partition recommended). This ensures correct alignment and a compatible file system. ArduPilot: formatting erases the `APM` folder (logs, scripts, parameters backups) — copy it off first.
+	 - INAV only: before copying the terrain files, delete the `FREESPAC.E` file from the SD card root. INAV uses this file to track free space — without deleting it, the card may appear full. INAV will automatically recreate it on the next startup.
 	 - Use an external SD card reader for copying — INAV MSC (Mass Storage Class) mode is very slow.
 	 - Use only high-quality, branded SD cards. The terrain system is sensitive to read speed and reliability.
 

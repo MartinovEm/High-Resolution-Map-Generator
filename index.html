@@ -250,7 +250,7 @@
             <div class="label">Output Format</div>
             <select id="terrainFormat" onchange="onTerrainFormatChange(); saveSettings();">
                 <option value="ter" selected>.TER (INAV Terrain)</option>
-                <option value="dat">.DAT (ArduPilot)</option>
+                <option value="dat">.DAT (ArduPilot, 30m)</option>
             </select>
             <div id="terrainFormatNote" style="font-size:10px; color:#888; margin-top:4px; line-height:1.45;"></div>
         </div>
@@ -2648,11 +2648,25 @@
             return getTerrainFormat() === 'ter' ? '.TER' : '.DAT';
         }
 
+        /* ArduPilot reads its terrain files from APM/TERRAIN on the SD card (HAL_BOARD_TERRAIN_DIRECTORY "/APM/TERRAIN" in
+           ArduPilot's ChibiOS defaults); INAV reads its .TER files from the card root. */
+        function terrainFileDir(name) {
+            return /\.DAT$/i.test(name) ? ['APM', 'TERRAIN'] : [];
+        }
+        function terrainZipPath(name) {
+            var dir = terrainFileDir(name);
+            return dir.length ? dir.join('/') + '/' + name : name;
+        }
+        function terrainZipName(source) {
+            return (getTerrainFormat() === 'dat' ? 'ArduPilot_Terrain_' : 'INAV_Terrain_') +
+                ((source || getTerrainSource()) === 'mapterhorn' ? 'Mapterhorn' : 'SRTM') + '.zip';
+        }
+
         function updateTerrainFormatUI() {
             var note = document.getElementById('terrainFormatNote');
             if (!note) return;
             note.innerHTML = getTerrainFormat() === 'dat'
-                ? '.DAT — int16 format for ArduPilot.'
+                ? '.DAT — int16 format for ArduPilot, 30 m grid: set TERRAIN_SPACING = 30 in ArduPilot. The files go to APM/TERRAIN on the SD card.'
                 : '.TER — 10-bit format for INAV Terrain.';
         }
 
@@ -3524,14 +3538,26 @@
         }
 
         /*
-         * Writes terrain files to the linked SD card one at a time. begin() checks access and deletes FREESPAC.E (INAV
-         * recreates it); write(df) skips or writes one file and counts it. Used for files written as soon as each is
-         * generated and for a set written at the end ("Link SD & Write", HGT import).
+         * Writes terrain files to the linked SD card one at a time. begin() checks access and, for INAV's .TER, deletes
+         * FREESPAC.E (INAV recreates it); write(df) skips or writes one file and counts it. .TER files go to the card root,
+         * .DAT files to APM/TERRAIN (terrainFileDir). Used for files written as soon as each is generated and for a set
+         * written at the end ("Link SD & Write", HGT import).
          */
         function makeTerrainSdWriter(runId) {
             var myRun = (runId === undefined) ? terrainRunId : runId;
             function cancelled() { return syncAborted || myRun !== terrainRunId; }
             var w = { written: 0, skipped: 0, failed: 0, processed: 0, forceOverwrite: false, cancelled: cancelled };
+            var dirs = {};
+            /* The folder a file goes to (created on the way when create is set; NotFoundError otherwise). */
+            async function dirOf(name, create) {
+                var path = terrainFileDir(name), key = path.join('/');
+                if (!path.length) return sdHandle;   // .TER: the card root, exactly as before
+                if (dirs[key]) return dirs[key];
+                var d = sdHandle;
+                for (var i = 0; i < path.length; i++) d = await d.getDirectoryHandle(path[i], { create: !!create });
+                dirs[key] = d;
+                return d;
+            }
             w.begin = async function(count) {
                 if (cancelled()) return false;
                 try {
@@ -3545,29 +3571,44 @@
                     return false;
                 }
                 if (cancelled()) return false;
-                try { await sdHandle.removeEntry('FREESPAC.E'); appendLog('Deleted FREESPAC.E'); }
-                catch (e) { /* OK */ }
+                if (getTerrainFormat() === 'dat' && /^(APM|TERRAIN)$/i.test(sdHandle.name || '')) {   // would end up in APM/TERRAIN/APM/TERRAIN
+                    alert('Link the root of the SD card, not its ' + sdHandle.name + ' folder — the .DAT files go to APM/TERRAIN on their own.');
+                    closeSync();
+                    return false;
+                }
+                if (getTerrainFormat() === 'ter') {   // INAV's blackbox space file; ArduPilot has none
+                    try { await sdHandle.removeEntry('FREESPAC.E'); appendLog('Deleted FREESPAC.E'); }
+                    catch (e) { /* OK */ }
+                }
                 w.forceOverwrite = document.getElementById('overwriteToggle').checked;
-                appendLog('Writing ' + count + ' file(s) to FC SD card...' + (w.forceOverwrite ? ' (overwrite)' : ' (skip existing)'));
+                appendLog('Writing ' + count + ' file(s) to FC SD card' + (getTerrainFormat() === 'dat' ? ' (folder APM/TERRAIN)' : '') + '...' + (w.forceOverwrite ? ' (overwrite)' : ' (skip existing)'));
                 return true;
             };
-            /* Before a square is downloaded: is its file already complete on the card (size reached, or unreadable)?
-               Such a file would be skipped after generating anyway (same rule as write()), so it is skipped first. */
+            /* Before a square is downloaded: is its file already complete on the card (size reached, unreadable, or another
+               program's file — e.g. ArduPilot's own download at 100 m spacing)? Such a file would be skipped after generating
+               anyway (same rule as write()), so it is skipped first. */
             w.alreadyComplete = async function(name, expectedSize) {
                 if (w.forceOverwrite) return false;
                 var fh;
-                try { fh = await sdHandle.getFileHandle(name); } catch (e) { return false; }   // absent or a folder: write() decides
-                try { return (await fh.getFile()).size >= expectedSize; } catch (e) { return true; }
+                try { fh = await (await dirOf(name, false)).getFileHandle(name); } catch (e) { return false; }   // absent or a folder: write() decides
+                try {
+                    var f = await fh.getFile();
+                    if (f.size >= expectedSize) return true;
+                    if (f.size < 22) return false;
+                    var h = new DataView(await f.slice(18, 22).arrayBuffer());   // format version + grid spacing
+                    return h.getUint16(0, true) !== (/\.TER$/i.test(name) ? 50 : 1) || h.getUint16(2, true) !== TERRAIN_SPACING;
+                } catch (e) { return true; }
             };
             /* Skip or write one file; returns 'written', 'skipped', 'failed' or 'cancelled'. onChunk(bytes done). */
             w.write = async function(df, onChunk) {
                 var forceOverwrite = w.forceOverwrite;
-                var wr = null, createdByUs = false;
+                var wr = null, createdByUs = false, dir = null;
                 try {
+                    dir = await dirOf(df.name, true);
                     // What the card already holds under this name: nothing, or a file (size -2 = there but unreadable).
                     var existedBefore = false, existingSize = -1, existingHead = null;
                     try {
-                        var exFh = await sdHandle.getFileHandle(df.name);
+                        var exFh = await dir.getFileHandle(df.name);
                         existedBefore = true;
                         try {
                             var exFile = await exFh.getFile();
@@ -3591,7 +3632,7 @@
                         }
                         appendLog('Replacing incomplete ' + df.name + ' (' + existingSize + ' of ' + df.data.length + ' bytes)');
                     }
-                    var fh = await sdHandle.getFileHandle(df.name, { create: true });
+                    var fh = await dir.getFileHandle(df.name, { create: true });
                     createdByUs = !existedBefore;
                     wr = await fh.createWritable();
                     var CHUNK = 65536;
@@ -3607,7 +3648,7 @@
                         // a file that was there before keeps its old content.
                         await wr.abort();
                         wr = null;
-                        if (createdByUs) { try { await sdHandle.removeEntry(df.name); } catch (e) { /* already gone */ } }
+                        if (createdByUs) { try { await dir.removeEntry(df.name); } catch (e) { /* already gone */ } }
                         appendLog('Cancelled: ' + df.name + ' was not written');
                         return 'cancelled';
                     }
@@ -3619,7 +3660,7 @@
                     return 'written';
                 } catch (e) {
                     if (wr) { try { await wr.abort(); } catch (e2) { /* nothing left to discard */ } }
-                    if (createdByUs) { try { await sdHandle.removeEntry(df.name); } catch (e3) { /* already gone */ } }
+                    if (createdByUs && dir) { try { await dir.removeEntry(df.name); } catch (e3) { /* already gone */ } }
                     w.failed++;
                     w.processed++;
                     appendLog('Failed: ' + df.name + ': ' + e.message, true);
@@ -3665,7 +3706,7 @@
 
         /* NOTICE.txt that goes into every Mapterhorn ZIP (attribution required by the data sources). */
         function terrainNoticeText() {
-            return 'INAV Terrain elevation data — attribution notice\r\n\r\n' +
+            return 'Terrain elevation data — attribution notice\r\n\r\n' +
                 'Elevation source: Mapterhorn (https://mapterhorn.com) — Copernicus GLO-30 + national elevation models\r\n' +
                 'Sources and their licences: https://mapterhorn.com/attribution\r\n\r\n' +
                 COPERNICUS_NOTICE_1 + '\r\n\r\n' +
@@ -3800,7 +3841,7 @@
         async function pickTerrainZipFile(source) {
             try {
                 return await window.showSaveFilePicker({
-                    suggestedName: (source || getTerrainSource()) === 'mapterhorn' ? 'INAV_Terrain_Mapterhorn.zip' : 'INAV_Terrain_SRTM.zip',
+                    suggestedName: terrainZipName(source),
                     startIn: 'downloads',
                     types: [{ description: 'ZIP archive', accept: { 'application/zip': ['.zip'] } }]
                 });
@@ -3839,11 +3880,11 @@
             document.getElementById('progressFill').style.width = '0%';
             var zipStart = Date.now();
             var isMapterhornZip = getTerrainSource() === 'mapterhorn';
-            var zipName = isMapterhornZip ? 'INAV_Terrain_Mapterhorn.zip' : 'INAV_Terrain_SRTM.zip';
+            var zipName = terrainZipName();
             var zip = new JSZip();
             if (isMapterhornZip) zip.file('NOTICE.txt', terrainNoticeText());
             for (var i = 0; i < datFiles.length; i++) {
-                zip.file(datFiles[i].name, datFiles[i].data);
+                zip.file(terrainZipPath(datFiles[i].name), datFiles[i].data);   // .DAT inside APM/TERRAIN/
             }
             var blob = await zip.generateAsync({ type: 'blob' }, function(meta) {
                 if (cancelled()) return;
@@ -3881,7 +3922,12 @@
                     (noteText
                         ? '<div style="margin:18px 0; text-align:center; color:#ff9800; font-size:15px; font-weight:bold;">' + noteText + '</div>'
                         : '<div style="margin:18px 0; text-align:center; color:#87b025; font-size:16px; font-weight:bold;">All terrain files generated!</div>') +
-                    '<div style="text-align:center; color:#aaa; font-size:12px;">Enable terrain in INAV CLI:<br><code style="color:#ffeb3b;">set terrain_enabled = ON</code> then <code style="color:#ffeb3b;">save</code></div>';
+                    (getTerrainFormat() === 'dat' && skipped > 0
+                        ? '<div style="margin:0 0 12px 0; text-align:center; color:#ff9800; font-size:12px;">' + skipped + ' file(s) already in APM/TERRAIN were kept. If ArduPilot downloaded them itself, run again with Force Overwrite ticked.</div>'
+                        : '') +
+                    (getTerrainFormat() === 'dat'
+                        ? '<div style="text-align:center; color:#aaa; font-size:12px;">In ArduPilot set the parameters<br><code style="color:#ffeb3b;">TERRAIN_ENABLE = 1</code> and <code style="color:#ffeb3b;">TERRAIN_SPACING = 30</code>, then reboot the flight controller</div>'
+                        : '<div style="text-align:center; color:#aaa; font-size:12px;">Enable terrain in INAV CLI:<br><code style="color:#ffeb3b;">set terrain_enabled = ON</code> then <code style="color:#ffeb3b;">save</code></div>');
                 document.getElementById('progressSection').style.display = 'none';
             }
             document.getElementById('modalActions').style.display = 'flex';
@@ -4158,7 +4204,7 @@
                     } else if (out.zip) {
                         document.getElementById('downloadStatus').innerText = prefix + '🗜️ Adding ' + outName + ' to the ZIP...';
                         try {
-                            await out.zip.add(outName, datData);
+                            await out.zip.add(terrainZipPath(outName), datData);   // .DAT inside APM/TERRAIN/
                         } catch (e) {
                             if (stopped()) return;
                             showTerrainOutputError('Writing the ZIP failed: ' + e.message);
@@ -4466,7 +4512,8 @@
                     : cachedCount + ' of ' + totalHgt + ' elevation grid(s) cached')
                 : '~' + hgtSizeMB + ' MB' + (source === 'mapterhorn' ? '' : ' compressed');
 
-            document.getElementById('modalHeader').innerText = 'INAV Terrain Generator';
+            var isDat = getTerrainFormat() === 'dat';   // ArduPilot: APM/TERRAIN, TERRAIN_SPACING = 30, no FREESPAC.E
+            document.getElementById('modalHeader').innerText = isDat ? 'ArduPilot Terrain Generator' : 'INAV Terrain Generator';
             document.getElementById('overwriteSection').style.display = sdHandle ? 'flex' : 'none';
             document.getElementById('progressSection').style.display = 'none';
             document.getElementById('modalActions').style.display = 'flex';
@@ -4483,12 +4530,16 @@
                       '<span style="font-size:9px; color:#777;">' + COPERNICUS_NOTICE_1 + '. ' + COPERNICUS_NOTICE_2 + '.</span><br>'
                     : 'Source: NASA SRTM 30m between 60°N and 56°S; coarse fill data beyond<br>') +
                 (sdHandle
-                    ? '<b style="color:#87b025;">Generate & Sync</b> downloads elevation data, converts to ' + terrainExt() + ' files, and writes directly to FC SD card.'
-                    : '<b style="color:#ff9800;">No SD Card linked.</b> <b style="color:#87b025;">Generate & Download</b> creates a ZIP with ' + terrainExt() + ' files. Extract and copy them to the FC SD card root.') +
+                    ? '<b style="color:#87b025;">Generate & Sync</b> downloads elevation data, converts to ' + terrainExt() + ' files, and writes directly to FC SD card' + (isDat ? ' (folder APM/TERRAIN).' : '.')
+                    : '<b style="color:#ff9800;">No SD Card linked.</b> <b style="color:#87b025;">Generate & Download</b> creates a ZIP with ' + terrainExt() + ' files. ' +
+                      (isDat ? 'Extract it and copy the APM folder to the FC SD card root (the files belong in APM/TERRAIN).' : 'Extract and copy them to the FC SD card root.')) +
                 '</div>' +
-                (sdHandle
-                    ? '<div style="margin:6px 0; font-size:11px; color:#aaa;">\u26a0\ufe0f FREESPAC.E will be auto-deleted from SD card during sync. INAV will recreate it on next boot.</div>'
-                    : '<div style="margin:6px 0; font-size:11px; color:#aaa;">\u26a0\ufe0f Delete FREESPAC.E from the SD card before copying. INAV will recreate it on next boot.</div>') +
+                (isDat
+                    ? '<div style="margin:6px 0; font-size:11px; color:#aaa;">\u26a0\ufe0f ArduPilot uses these files only with TERRAIN_SPACING = 30 (its default is 100).' +
+                      (sdHandle ? ' Files ArduPilot downloaded itself are kept unless Force Overwrite is ticked.' : '') + '</div>'
+                    : (sdHandle
+                        ? '<div style="margin:6px 0; font-size:11px; color:#aaa;">\u26a0\ufe0f FREESPAC.E will be auto-deleted from SD card during sync. INAV will recreate it on next boot.</div>'
+                        : '<div style="margin:6px 0; font-size:11px; color:#aaa;">\u26a0\ufe0f Delete FREESPAC.E from the SD card before copying. INAV will recreate it on next boot.</div>')) +
                 (cacheNote ? '<div style="margin:6px 0; font-size:11px; color:#aaa;">' + cacheNote + '</div>' : '') +
                 (largeNote ? '<div style="margin:6px 0; font-size:12px; color:' + (zipTooBig ? '#ff5252' : '#ff9800') + ';">' + largeNote + '</div>' : '');
 
