@@ -1355,7 +1355,7 @@
                 return new Promise(function(resolve) {
                     var tx = db.transaction('hgt', 'readonly');
                     var req = tx.objectStore('hgt').getAllKeys();
-                    req.onsuccess = function() { resolve(new Set(req.result)); };
+                    req.onsuccess = function() { resolve(new Set(req.result.filter(function(k) { return k !== HGT_META_KEY; }))); };
                     req.onerror = function() { resolve(new Set()); };
                 });
             }).catch(function() { return new Set(); });
@@ -1365,6 +1365,79 @@
             var buf = await hgtDbGet(key);
             return (buf && buf.byteLength === SRTM_GRID * SRTM_GRID * 2) ? buf : null;
         }
+        /*
+         * Elevation cache limit: at most TERRAIN_CACHE_MAX_GRIDS grids (each 25.9 MB) — about 500 MB. One extra record
+         * (HGT_META_KEY) remembers when each grid was last used, so the longest-unused grids make room first.
+         */
+        const TERRAIN_CACHE_MAX_GRIDS = 19;   // 19 × 25.9 MB ≈ 493 MB
+        const HGT_META_KEY = '__lastUsed__';
+        var terrainCacheStoreNew = true;      // false while a run's area is bigger than the cache: nothing new is stored
+
+        function hgtDbDeleteKeys(keys) {
+            return openHgtDb().then(function(db) {
+                return new Promise(function(resolve) {
+                    var tx = db.transaction('hgt', 'readwrite');
+                    var store = tx.objectStore('hgt');
+                    keys.forEach(function(k) { store.delete(k); });
+                    tx.oncomplete = function() { resolve(); };
+                    tx.onerror = function() { resolve(); };
+                });
+            }).catch(function() {});
+        }
+
+        /* The grids a terrain area stores in the cache: Mapterhorn its own squares; SRTM also the neighbours it downloads. */
+        function terrainAreaCacheKeys(tiles, source) {
+            var keys = {};
+            tiles.forEach(function(t) {
+                if (source === 'mapterhorn') { keys[TERRAIN_GRID_CACHE_PREFIX + t.lat + '_' + t.lon] = true; return; }
+                [[0, 0], [0, 1], [1, 0], [1, 1]].forEach(function(d) { keys[(t.lat + d[0]) + '_' + (t.lon + d[1])] = true; });
+            });
+            return Object.keys(keys);
+        }
+
+        /*
+         * What the cache does for an area: if all its grids fit within the limit, they are kept and the grids not used
+         * for the longest time make room (evict); if the area alone needs more, nothing new is stored and the saved
+         * grids stay as they are (tooBig). Read-only: the caller deletes and records.
+         */
+        async function terrainCachePlan(areaKeys) {
+            var cached = await hgtDbCachedSet();
+            var meta = (await hgtDbGet(HGT_META_KEY)) || {};
+            var inArea = {};
+            areaKeys.forEach(function(k) { inArea[k] = true; });
+            var others = Array.from(cached).filter(function(k) { return !inArea[k]; });
+            others.sort(function(a, b) { return (meta[a] || 0) - (meta[b] || 0); });
+            var tooBig = areaKeys.length > TERRAIN_CACHE_MAX_GRIDS;
+            // Too big: nothing new is stored, the cache only comes back within its limit (a cache saved before the
+            // limit existed). Fits: room is made for every grid of the area.
+            var over = tooBig ? cached.size - TERRAIN_CACHE_MAX_GRIDS : others.length + areaKeys.length - TERRAIN_CACHE_MAX_GRIDS;
+            return { tooBig: tooBig, evict: over > 0 ? others.slice(0, over) : [], cachedCount: cached.size };
+        }
+
+        /* Record that these grids were used now; forget the dates of grids no longer in the cache. */
+        async function terrainCacheTouch(keys) {
+            var cached = await hgtDbCachedSet();
+            var meta = (await hgtDbGet(HGT_META_KEY)) || {};
+            var now = Date.now(), fresh = {};
+            Object.keys(meta).forEach(function(k) { if (cached.has(k)) fresh[k] = meta[k]; });
+            keys.forEach(function(k) { fresh[k] = now; });
+            await hgtDbPut(HGT_META_KEY, fresh);
+        }
+
+        /* Apply the cache plan at the start of a run; returns the plan. */
+        async function terrainCacheBeginRun(areaKeys) {
+            var plan = await terrainCachePlan(areaKeys);
+            if (plan.evict.length) {
+                await hgtDbDeleteKeys(plan.evict);
+                appendLog('Elevation cache: ' + plan.evict.length + ' grid(s) not used for the longest time removed to stay within 500 MB');
+            }
+            if (plan.tooBig) appendLog('Elevation cache: this area needs more than the cache keeps (500 MB) — nothing new is stored, the saved grids stay');
+            terrainCacheStoreNew = !plan.tooBig;
+            var cached = await hgtDbCachedSet();
+            await terrainCacheTouch(plan.tooBig ? areaKeys.filter(function(k) { return cached.has(k); }) : areaKeys);
+            return plan;
+        }
+
         /* Delete the cached grids whose keys start with prefix. */
         function hgtDbDeletePrefix(prefix) {
             return openHgtDb().then(function(db) {
@@ -1434,7 +1507,7 @@
             try {
                 var cached = await hgtDbCachedSet();
                 if (cached.size > 0 && isTerrainMode()) {
-                    el.textContent = '🗑️ Clear Elevation Cache (' + cached.size + ' grid' + (cached.size > 1 ? 's' : '') + ', ~' + (cached.size * 25) + ' MB)';
+                    el.textContent = '🗑️ Clear Elevation Cache (' + cached.size + ' grid' + (cached.size > 1 ? 's' : '') + ', ~' + Math.round(cached.size * 25.9) + ' MB of 500 MB)';
                     btn.style.display = '';
                 } else {
                     btn.style.display = 'none';
@@ -1444,7 +1517,7 @@
         async function clearHgtCacheUI() {
             var cached = await hgtDbCachedSet();
             if (cached.size === 0) { showMiniModal('Elevation cache is empty.'); return; }
-            showMiniModal('Clear ' + cached.size + ' cached elevation grid(s) (~' + (cached.size * 25) + ' MB)?', async function() {
+            showMiniModal('Clear ' + cached.size + ' cached elevation grid(s) (~' + Math.round(cached.size * 25.9) + ' MB)?', async function() {
                 await hgtDbClear();
                 liveAltCache = {};
                 updateHgtCacheInfo();
@@ -1457,6 +1530,15 @@
             document.getElementById('alt-output').style.display = liveAltEnabled ? 'inline' : 'none';
             document.getElementById('terrainAltHint').style.display = liveAltEnabled ? '' : 'none';
             if (!liveAltEnabled) document.getElementById('alt-output').innerText = 'Alt: —';
+        }
+
+        /* Keep a grid for the live altitude readout: the 12 most recent only (each 25.9 MB). */
+        const LIVE_ALT_MAX_GRIDS = 12;
+        function liveAltRemember(key, view) {
+            delete liveAltCache[key];
+            liveAltCache[key] = view;
+            var keys = Object.keys(liveAltCache);
+            for (var i = 0; i < keys.length - LIVE_ALT_MAX_GRIDS; i++) delete liveAltCache[keys[i]];
         }
 
         function getAltFromCache(lat, lon) {
@@ -2332,6 +2414,7 @@
         }
 
         function onTerrainSourceChange() {
+            liveAltCache = {};   // the readout shows the selected source only
             updateTerrainSourceUI();
             updateTerrainStatus();
         }
@@ -2460,6 +2543,15 @@
         function srtmUrl(lat, lon) {
             var name = srtmTileName(lat, lon);
             return SRTM_BASE_URL + '/' + name.substring(0, 3) + '/' + name + '.hgt.gz';
+        }
+
+        /* Exact size of the file createDatFromHgt makes for a grid square (same block count). */
+        function terrainExpectedFileSize(degLat, degLon) {
+            var baseLat = degLat * 10000000;
+            var baseLon = degLon * 10000000;
+            var numX = 0;
+            while (addOffset(baseLat, baseLon, numX * TERRAIN_BLK_SPACE_X * TERRAIN_SPACING, 0)[0] * 1e-7 - degLat < 1.0) numX++;
+            return numX * eastBlocks(baseLat, baseLon) * TERRAIN_IO_BLOCK;
         }
 
         function estimateDatSizeMB(lat) {
@@ -3187,7 +3279,7 @@
                     function(done, total) { if (statusCb) statusCb('grid', done, total); });
                 runCache[primaryKey] = primView;
                 cellCache[primaryKey] = primView;
-                if (!fetchStats.seaUnconfirmed) hgtDbPut(TERRAIN_GRID_CACHE_PREFIX + primaryKey, primBytes.buffer);
+                if (!fetchStats.seaUnconfirmed && terrainCacheStoreNew && !(runId !== undefined && (syncAborted || runId !== terrainRunId))) hgtDbPut(TERRAIN_GRID_CACHE_PREFIX + primaryKey, primBytes.buffer);
                 appendLog('Built Mapterhorn grid ' + srtmTileName(degLat, degLon) + ' from ' + tileList.length + ' tiles (z' + z + ')');
             }
             if (missingNeighbors.length) {
@@ -3211,34 +3303,45 @@
             return cellCache;
         }
 
-        async function writeTerrainToSD(datFiles, startTime, runId) {
+        /*
+         * Writes terrain files to the linked SD card one at a time. begin() checks access and deletes FREESPAC.E (INAV
+         * recreates it); write(df) skips or writes one file and counts it. Used for files written as soon as each is
+         * generated and for a set written at the end ("Link SD & Write", HGT import).
+         */
+        function makeTerrainSdWriter(runId) {
             var myRun = (runId === undefined) ? terrainRunId : runId;
             function cancelled() { return syncAborted || myRun !== terrainRunId; }
-            if (cancelled()) return;
-            try {
-                var perm = await sdHandle.queryPermission({ mode: 'readwrite' });
-                if (perm !== 'granted') throw new Error('lost');
-            } catch (e) {
-                if (cancelled()) return;
-                resetSDButton();
-                alert('SD Card connection lost. Please re-link.');
-                closeSync();
-                return;
-            }
-            if (cancelled()) return;
-            try { await sdHandle.removeEntry('FREESPAC.E'); appendLog('Deleted FREESPAC.E'); }
-            catch (e) { /* OK */ }
-            var forceOverwrite = document.getElementById('overwriteToggle').checked;
-            appendLog('Writing ' + datFiles.length + ' file(s) to FC SD card...' + (forceOverwrite ? ' (overwrite)' : ' (skip existing)'));
-            document.getElementById('progressFill').style.width = '0%';
-            document.getElementById('downloadStatus').innerText = 'Writing to SD card: 0 / ' + datFiles.length + '...';
-            startTime = Date.now();
-            var total = datFiles.length, processed = 0, failedCount = 0, skipped = 0;
-            var totalBytes = datFiles.reduce(function(s, f) { return s + f.data.length; }, 0);
-            var writtenBytes = 0;
-            for (var i = 0; i < datFiles.length; i++) {
-                if (cancelled()) break;
-                var df = datFiles[i];
+            var w = { written: 0, skipped: 0, failed: 0, processed: 0, forceOverwrite: false, cancelled: cancelled };
+            w.begin = async function(count) {
+                if (cancelled()) return false;
+                try {
+                    var perm = await sdHandle.queryPermission({ mode: 'readwrite' });
+                    if (perm !== 'granted') throw new Error('lost');
+                } catch (e) {
+                    if (cancelled()) return false;
+                    resetSDButton();
+                    alert('SD Card connection lost. Please re-link.');
+                    closeSync();
+                    return false;
+                }
+                if (cancelled()) return false;
+                try { await sdHandle.removeEntry('FREESPAC.E'); appendLog('Deleted FREESPAC.E'); }
+                catch (e) { /* OK */ }
+                w.forceOverwrite = document.getElementById('overwriteToggle').checked;
+                appendLog('Writing ' + count + ' file(s) to FC SD card...' + (w.forceOverwrite ? ' (overwrite)' : ' (skip existing)'));
+                return true;
+            };
+            /* Before a square is downloaded: is its file already complete on the card (size reached, or unreadable)?
+               Such a file would be skipped after generating anyway (same rule as write()), so it is skipped first. */
+            w.alreadyComplete = async function(name, expectedSize) {
+                if (w.forceOverwrite) return false;
+                var fh;
+                try { fh = await sdHandle.getFileHandle(name); } catch (e) { return false; }   // absent or a folder: write() decides
+                try { return (await fh.getFile()).size >= expectedSize; } catch (e) { return true; }
+            };
+            /* Skip or write one file; returns 'written', 'skipped', 'failed' or 'cancelled'. onChunk(bytes done). */
+            w.write = async function(df, onChunk) {
+                var forceOverwrite = w.forceOverwrite;
                 var wr = null, createdByUs = false;
                 try {
                     // What the card already holds under this name: nothing, or a file (size -2 = there but unreadable).
@@ -3261,12 +3364,10 @@
                         var ours = existingSize >= 0 && existingSize < 22 ||
                             (existingHead && existingHead.length === 22 && [8, 9, 10, 11, 12, 13, 14, 15, 18, 19, 20, 21].every(function(k) { return existingHead[k] === df.data[k]; }));
                         if (!(existingSize >= 0 && existingSize < df.data.length && ours)) {
-                            skipped++;
+                            w.skipped++;
+                            w.processed++;
                             appendLog('Skipped (exists): ' + df.name);
-                            writtenBytes += df.data.length;
-                            processed++;
-                            updateSyncProgress(processed, total, startTime, failedCount);
-                            continue;
+                            return 'skipped';
                         }
                         appendLog('Replacing incomplete ' + df.name + ' (' + existingSize + ' of ' + df.data.length + ' bytes)');
                     }
@@ -3278,17 +3379,7 @@
                         if (cancelled()) break;
                         var end = Math.min(off + CHUNK, df.data.length);
                         await wr.write(df.data.subarray(off, end));
-                        writtenBytes += (end - off);
-                        var pct = totalBytes > 0 ? (writtenBytes / totalBytes * 100) : 0;
-                        document.getElementById('progressFill').style.width = pct.toFixed(0) + '%';
-                        var elapsed = Date.now() - startTime;
-                        if (writtenBytes > 0 && elapsed > 500) {
-                            var remainMs = Math.max(0, elapsed / writtenBytes * (totalBytes - writtenBytes));
-                            var mins = Math.floor(remainMs / 60000);
-                            var secs = Math.ceil((remainMs % 60000) / 1000);
-                            var speed = (writtenBytes / 1024 / (elapsed / 1000)).toFixed(0);
-                            document.getElementById('downloadStatus').innerText = 'Writing ' + df.name + '... ' + pct.toFixed(0) + '% (' + speed + ' KB/s, ' + mins + ':' + secs.toString().padStart(2, '0') + ' remaining)';
-                        }
+                        if (onChunk) onChunk(end);
                     }
                     if (cancelled()) {
                         // Cancelled mid-file: discard it, so no cut-short file is left under its final name. A file
@@ -3298,22 +3389,224 @@
                         wr = null;
                         if (createdByUs) { try { await sdHandle.removeEntry(df.name); } catch (e) { /* already gone */ } }
                         appendLog('Cancelled: ' + df.name + ' was not written');
-                        break;
+                        return 'cancelled';
                     }
                     await wr.close();
                     wr = null;
+                    w.written++;
+                    w.processed++;
                     appendLog('Wrote ' + df.name + ' (' + (df.data.length / 1048576).toFixed(1) + ' MB)');
+                    return 'written';
                 } catch (e) {
                     if (wr) { try { await wr.abort(); } catch (e2) { /* nothing left to discard */ } }
                     if (createdByUs) { try { await sdHandle.removeEntry(df.name); } catch (e3) { /* already gone */ } }
-                    failedCount++;
+                    w.failed++;
+                    w.processed++;
                     appendLog('Failed: ' + df.name + ': ' + e.message, true);
+                    return 'failed';
                 }
-                processed++;
-                updateSyncProgress(processed, total, startTime, failedCount);
+            };
+            return w;
+        }
+
+        /* Write a set of generated files to the SD card ("Link SD & Write", HGT import). */
+        async function writeTerrainToSD(datFiles, startTime, runId) {
+            var sd = makeTerrainSdWriter(runId);
+            if (!(await sd.begin(datFiles.length))) return;
+            document.getElementById('progressFill').style.width = '0%';
+            document.getElementById('downloadStatus').innerText = 'Writing to SD card: 0 / ' + datFiles.length + '...';
+            startTime = Date.now();
+            var total = datFiles.length;
+            var totalBytes = datFiles.reduce(function(s, f) { return s + f.data.length; }, 0);
+            var doneBytes = 0;
+            for (var i = 0; i < datFiles.length; i++) {
+                if (sd.cancelled()) break;
+                var df = datFiles[i];
+                var r = await sd.write(df, function(fileBytes) {
+                    var writtenBytes = doneBytes + fileBytes;
+                    var pct = totalBytes > 0 ? (writtenBytes / totalBytes * 100) : 0;
+                    document.getElementById('progressFill').style.width = pct.toFixed(0) + '%';
+                    var elapsed = Date.now() - startTime;
+                    if (writtenBytes > 0 && elapsed > 500) {
+                        var remainMs = Math.max(0, elapsed / writtenBytes * (totalBytes - writtenBytes));
+                        var mins = Math.floor(remainMs / 60000);
+                        var secs = Math.ceil((remainMs % 60000) / 1000);
+                        var speed = (writtenBytes / 1024 / (elapsed / 1000)).toFixed(0);
+                        document.getElementById('downloadStatus').innerText = 'Writing ' + df.name + '... ' + pct.toFixed(0) + '% (' + speed + ' KB/s, ' + mins + ':' + secs.toString().padStart(2, '0') + ' remaining)';
+                    }
+                });
+                if (r === 'cancelled') break;
+                doneBytes += df.data.length;
+                updateSyncProgress(sd.processed, total, startTime, sd.failed);
             }
-            if (cancelled()) return;
-            showTerrainComplete(total, failedCount, skipped);
+            if (sd.cancelled()) return;
+            showTerrainComplete(total, sd.failed, sd.skipped);
+        }
+
+        /* NOTICE.txt that goes into every Mapterhorn ZIP (attribution required by the data sources). */
+        function terrainNoticeText() {
+            return 'INAV Terrain elevation data — attribution notice\r\n\r\n' +
+                'Elevation source: Mapterhorn (https://mapterhorn.com) — Copernicus GLO-30 + national elevation models\r\n' +
+                'Sources and their licences: https://mapterhorn.com/attribution\r\n\r\n' +
+                COPERNICUS_NOTICE_1 + '\r\n\r\n' +
+                COPERNICUS_NOTICE_2 + '\r\n\r\n' +
+                'Elevation data is provided "as is", on a best-effort basis, without any warranty.\r\n' +
+                'Always verify terrain clearance before flight.\r\n';
+        }
+
+        // Large areas: above this estimated output (MB) the ZIP is written straight into a file the user picks
+        // (Chrome/Edge), so its size does not depend on memory; other browsers build it in memory up to ~4 GB.
+        const TERRAIN_LARGE_ZIP_MB = 500;
+        const TERRAIN_MEMORY_ZIP_MAX_MB = 4000;
+
+        var CRC32_TABLE = null;
+        /* CRC-32, the checksum a ZIP stores for every file. */
+        function crc32(bytes) {
+            if (!CRC32_TABLE) {
+                CRC32_TABLE = new Int32Array(256);
+                for (var n = 0; n < 256; n++) {
+                    var c = n;
+                    for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+                    CRC32_TABLE[n] = c;
+                }
+            }
+            var crc = -1;
+            for (var i = 0; i < bytes.length; i++) crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+            return (crc ^ -1) >>> 0;
+        }
+
+        function setUint64LE(view, at, value) {
+            view.setUint32(at, value % 0x100000000, true);
+            view.setUint32(at + 4, Math.floor(value / 0x100000000), true);
+        }
+
+        /*
+         * A ZIP written piece by piece into a writable file stream (File System Access API): add(name, bytes) appends one
+         * file (stored, not compressed — as the in-memory ZIP); finish() writes the directory and closes the file. Past
+         * 4 GB the ZIP64 records are added. abort() discards the file's new content.
+         */
+        function makeStreamingZip(writable) {
+            var offset = 0, entries = [];
+            var now = new Date();
+            var dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+            var dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+            async function put(bytes) {
+                await writable.write(bytes);
+                offset += bytes.length;
+            }
+            return {
+                size: function() { return offset; },
+                add: async function(name, data) {
+                    var nameBytes = new TextEncoder().encode(name);
+                    var h = new DataView(new ArrayBuffer(30));
+                    var crc = crc32(data);
+                    h.setUint32(0, 0x04034b50, true);    // local file header
+                    h.setUint16(4, 20, true);            // version needed: 2.0
+                    h.setUint16(6, 0x0800, true);        // names in UTF-8
+                    h.setUint16(8, 0, true);             // stored
+                    h.setUint16(10, dosTime, true);
+                    h.setUint16(12, dosDate, true);
+                    h.setUint32(14, crc, true);
+                    h.setUint32(18, data.length, true);
+                    h.setUint32(22, data.length, true);
+                    h.setUint16(26, nameBytes.length, true);
+                    h.setUint16(28, 0, true);
+                    entries.push({ nameBytes: nameBytes, crc: crc, size: data.length, at: offset });
+                    await put(new Uint8Array(h.buffer));
+                    await put(nameBytes);
+                    await put(data);
+                },
+                finish: async function() {
+                    var cdStart = offset;
+                    for (var i = 0; i < entries.length; i++) {
+                        var e = entries[i], big = e.at >= 0xFFFFFFFF;
+                        var rec = new Uint8Array(46 + e.nameBytes.length + (big ? 12 : 0));
+                        var c = new DataView(rec.buffer);
+                        c.setUint32(0, 0x02014b50, true);    // central directory entry
+                        c.setUint16(4, 45, true);            // made by: 4.5
+                        c.setUint16(6, big ? 45 : 20, true);
+                        c.setUint16(8, 0x0800, true);
+                        c.setUint16(10, 0, true);
+                        c.setUint16(12, dosTime, true);
+                        c.setUint16(14, dosDate, true);
+                        c.setUint32(16, e.crc, true);
+                        c.setUint32(20, e.size, true);
+                        c.setUint32(24, e.size, true);
+                        c.setUint16(28, e.nameBytes.length, true);
+                        c.setUint16(30, big ? 12 : 0, true);
+                        c.setUint32(42, big ? 0xFFFFFFFF : e.at, true);
+                        rec.set(e.nameBytes, 46);
+                        if (big) {                           // ZIP64 extra field: the 8-byte offset
+                            var x = 46 + e.nameBytes.length;
+                            c.setUint16(x, 0x0001, true);
+                            c.setUint16(x + 2, 8, true);
+                            setUint64LE(c, x + 4, e.at);
+                        }
+                        await put(rec);
+                    }
+                    var cdSize = offset - cdStart;
+                    if (entries.length >= 0xFFFF || cdStart >= 0xFFFFFFFF || cdSize >= 0xFFFFFFFF || offset >= 0xFFFFFFFF) {
+                        var z64At = offset;
+                        var r = new DataView(new ArrayBuffer(56));
+                        r.setUint32(0, 0x06064b50, true);    // ZIP64 end of central directory
+                        setUint64LE(r, 4, 44);
+                        r.setUint16(12, 45, true);
+                        r.setUint16(14, 45, true);
+                        setUint64LE(r, 24, entries.length);
+                        setUint64LE(r, 32, entries.length);
+                        setUint64LE(r, 40, cdSize);
+                        setUint64LE(r, 48, cdStart);
+                        await put(new Uint8Array(r.buffer));
+                        var loc = new DataView(new ArrayBuffer(20));
+                        loc.setUint32(0, 0x07064b50, true);  // ZIP64 locator
+                        setUint64LE(loc, 8, z64At);
+                        loc.setUint32(16, 1, true);
+                        await put(new Uint8Array(loc.buffer));
+                    }
+                    var end = new DataView(new ArrayBuffer(22));
+                    end.setUint32(0, 0x06054b50, true);      // end of central directory
+                    end.setUint16(8, Math.min(entries.length, 0xFFFF), true);
+                    end.setUint16(10, Math.min(entries.length, 0xFFFF), true);
+                    end.setUint32(12, Math.min(cdSize, 0xFFFFFFFF), true);
+                    end.setUint32(16, Math.min(cdStart, 0xFFFFFFFF), true);
+                    await put(new Uint8Array(end.buffer));
+                    await writable.close();
+                },
+                abort: function() { return writable.abort(); }
+            };
+        }
+
+        /* Ask where to save a large area's ZIP (needs the click that started it). null = the user closed the dialog. */
+        async function pickTerrainZipFile(source) {
+            try {
+                return await window.showSaveFilePicker({
+                    suggestedName: (source || getTerrainSource()) === 'mapterhorn' ? 'INAV_Terrain_Mapterhorn.zip' : 'INAV_Terrain_SRTM.zip',
+                    startIn: 'downloads',
+                    types: [{ description: 'ZIP archive', accept: { 'application/zip': ['.zip'] } }]
+                });
+            } catch (e) {
+                if (e && e.name === 'AbortError') return null;
+                throw e;
+            }
+        }
+
+        /* Remove a picked ZIP file if it is (still) empty: a cancelled or failed run leaves nothing behind, and a file
+           that has content (an older ZIP the user kept, or a newer run's finished one) is never touched. */
+        async function removeEmptyZipFile(handle) {
+            if (!handle || typeof handle.remove !== 'function') return;
+            var size = -1;
+            try { size = (await handle.getFile()).size; } catch (e) { return; }
+            if (size === 0) { try { await handle.remove(); } catch (e) { /* in use or gone */ } }
+        }
+
+        /* Open the picked file for a streaming ZIP; .discard() drops the unfinished content and an empty file. */
+        async function openTerrainZipFile(handle) {
+            var zip = makeStreamingZip(await handle.createWritable());
+            zip.discard = async function() {
+                try { await zip.abort(); } catch (e) { /* already closed */ }
+                await removeEmptyZipFile(handle);
+            };
+            return zip;
         }
 
         async function downloadTerrainZip(datFiles, runId) {
@@ -3328,16 +3621,7 @@
             var isMapterhornZip = getTerrainSource() === 'mapterhorn';
             var zipName = isMapterhornZip ? 'INAV_Terrain_Mapterhorn.zip' : 'INAV_Terrain_SRTM.zip';
             var zip = new JSZip();
-            if (isMapterhornZip) {
-                zip.file('NOTICE.txt',
-                    'INAV Terrain elevation data — attribution notice\r\n\r\n' +
-                    'Elevation source: Mapterhorn (https://mapterhorn.com) — Copernicus GLO-30 + national elevation models\r\n' +
-                    'Sources and their licences: https://mapterhorn.com/attribution\r\n\r\n' +
-                    COPERNICUS_NOTICE_1 + '\r\n\r\n' +
-                    COPERNICUS_NOTICE_2 + '\r\n\r\n' +
-                    'Elevation data is provided "as is", on a best-effort basis, without any warranty.\r\n' +
-                    'Always verify terrain clearance before flight.\r\n');
-            }
+            if (isMapterhornZip) zip.file('NOTICE.txt', terrainNoticeText());
             for (var i = 0; i < datFiles.length; i++) {
                 zip.file(datFiles[i].name, datFiles[i].data);
             }
@@ -3392,36 +3676,67 @@
          * Mapterhorn and its mirror are free hosting without guarantees — if neither answers, ask the user before
          * falling back to SRTM. Never switch to a different elevation dataset silently.
          */
-        function showTerrainSourceFallbackPrompt(tiles, err) {
+        function showTerrainSourceFallbackPrompt(tiles, err, opts, sdWritten) {
             var sizeMatch = err && /^Unexpected Mapterhorn tile size (.+)$/.exec(err.message);
             document.getElementById('downloadStatus').innerText = sizeMatch ? 'Mapterhorn data in an unexpected format.' : 'Mapterhorn unavailable.';
             document.getElementById('modalActions').style.display = 'flex';
             document.getElementById('syncInfo').innerHTML =
                 '<div style="color:#aaa; font-size:13px; line-height:1.6; margin:8px 0;">' +
                 (sizeMatch
-                    ? '<b style="color:#ff9800;">Mapterhorn sent elevation tiles in an unexpected format</b> (' + sizeMatch[1] + ' instead of 512×512), so they cannot be read safely. Nothing was written.<br><br>'
+                    ? '<b style="color:#ff9800;">Mapterhorn sent elevation tiles in an unexpected format</b> (' + sizeMatch[1] + ' instead of 512×512), so they cannot be read safely.' + (sdWritten > 0 ? '' : ' Nothing was written.') + '<br><br>'
                     : '<b style="color:#ff9800;">Mapterhorn is unavailable</b> — neither its tile server nor its Source Cooperative mirror delivered usable tiles' +
                       (err && err.message ? ' (' + String(err.message).replace(/[<>&]/g, function(c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; }) + ')' : '') + '.<br><br>') +
+                (sdWritten > 0 ? sdWritten + ' file(s) already written from Mapterhorn stay on the SD card.<br><br>' : '') +
                 'You can switch this generation to the <b>Mapzen (NASA) SRTM</b> fallback source (real SRTM between 60°N and 56°S, coarse fill data beyond), or close and try Mapterhorn again later.' +
                 '</div>';
             var mainBtn = document.getElementById('mainConfirmBtn');
             mainBtn.innerText = '↺ Switch to SRTM & Retry';
             mainBtn.className = 'btn-confirm';
             mainBtn.style.display = 'block';
-            mainBtn.onclick = function() {
+            mainBtn.onclick = async function() {
+                var h = null;
+                if (opts && opts.zipHandle && !sdHandle) {   // a large area's ZIP: ask where to save the SRTM one first
+                    try { h = await pickTerrainZipFile('srtm'); } catch (e) { alert('Could not open the save dialog: ' + e.message); return; }
+                    if (!h) return;                           // Save dialog closed: nothing changes
+                }
                 document.getElementById('terrainSource').value = 'srtm';
                 onTerrainSourceChange();
                 saveSettings();
-                terrainGenerateAndSync(tiles);
+                terrainGenerateAndSync(tiles, h ? { zipHandle: h } : undefined);
             };
             var cancelBtn = document.getElementById('modalActions').querySelector('.btn-cancel');
             if (cancelBtn) { cancelBtn.innerText = 'Close'; cancelBtn.onclick = closeSync; cancelBtn.style.display = 'block'; }
         }
 
+        /* The run's output (SD card / ZIP file) failed: say so and offer Close. */
+        function showTerrainOutputError(message) {
+            appendLog(message, true);
+            document.getElementById('downloadStatus').innerText = message;
+            document.getElementById('modalActions').style.display = 'flex';
+            document.getElementById('mainConfirmBtn').style.display = 'none';
+            var cb = document.getElementById('modalActions').querySelector('.btn-cancel');
+            if (cb) { cb.innerText = 'Close'; cb.className = 'btn-confirm'; cb.onclick = closeSync; cb.style.display = 'block'; }
+        }
+
         var terrainNotGenerated = 0;   // grid squares of the last run that got no file (no data / conversion failed)
         var terrainSeaUnchecked = 0;   // grid squares of the last run with sea tiles the mirror could not double-check
 
-        async function terrainGenerateAndSync(tiles) {
+        /*
+         * Generate the terrain files for the grid squares. Output: with an SD card linked, each file is written as soon
+         * as it is ready; with opts.zipHandle (large area, Chrome/Edge), each goes straight into that ZIP file; else
+         * the files are kept for "Download ZIP" / "Link SD & Write". A ZIP that is not finished is discarded.
+         */
+        async function terrainGenerateAndSync(tiles, opts) {
+            var out = { sd: null, zip: null, zipDone: false };
+            try {
+                await terrainGenerateRun(tiles, opts || {}, out);
+            } finally {
+                if (out.zip && !out.zipDone) await out.zip.discard();
+                else if (!out.zip && opts && opts.zipHandle) await removeEmptyZipFile(opts.zipHandle);   // never opened
+            }
+        }
+
+        async function terrainGenerateRun(tiles, opts, out) {
             syncAborted = false;
             var myRun = ++terrainRunId;
             function stopped() { return syncAborted || myRun !== terrainRunId; }
@@ -3443,11 +3758,55 @@
             var completed = 0;
             var datFiles = [];
             var hgtCache = {};
+            await terrainCacheBeginRun(terrainAreaCacheKeys(tiles, getTerrainSource()));
+            if (stopped()) return;
+            if (sdHandle) {
+                out.sd = makeTerrainSdWriter(myRun);
+                if (!(await out.sd.begin(tiles.length))) return;   // access lost: begin() has told the user
+            } else if (opts.zipHandle) {
+                try {
+                    out.zip = await openTerrainZipFile(opts.zipHandle);
+                    if (getTerrainSource() === 'mapterhorn') await out.zip.add('NOTICE.txt', new TextEncoder().encode(terrainNoticeText()));
+                } catch (e) {
+                    if (stopped()) return;
+                    showTerrainOutputError('The ZIP file could not be opened for writing: ' + e.message);
+                    return;
+                }
+                appendLog('Writing the ZIP straight to the chosen file (large area)');
+            }
+            if (stopped()) return;
+            // Free the grids no remaining square needs: a grid serves its own square and the squares to its south and
+            // west (as their north / east neighbour).
+            function releaseGrids(doneIndex) {
+                var remaining = {};
+                for (var rj = doneIndex + 1; rj < tiles.length; rj++) remaining[tiles[rj].lat + '_' + tiles[rj].lon] = true;
+                Object.keys(hgtCache).forEach(function(k) {
+                    var p = k.split('_'), a = Number(p[0]), b = Number(p[1]);
+                    if (!remaining[a + '_' + b] && !remaining[a + '_' + (b - 1)] && !remaining[(a - 1) + '_' + b] && !remaining[(a - 1) + '_' + (b - 1)]) {
+                        liveAltRemember(k, hgtCache[k]);
+                        delete hgtCache[k];
+                    }
+                });
+            }
             for (var ti = 0; ti < tiles.length; ti++) {
                 if (stopped()) break;
                 var tile = tiles[ti];
                 var name = srtmTileName(tile.lat, tile.lon);
                 var prefix = 'Tile ' + (completed + 1) + '/' + totalTiles + ': ';
+                if (out.sd) {
+                    var preName = terrainDatFilename(tile.lat, tile.lon);
+                    var complete = await out.sd.alreadyComplete(preName, terrainExpectedFileSize(tile.lat, tile.lon));
+                    if (stopped()) return;
+                    if (complete) {
+                        out.sd.skipped++;
+                        out.sd.processed++;
+                        appendLog('Skipped (exists): ' + preName);
+                        datFiles.push({ name: preName });
+                        completed++;
+                        releaseGrids(ti);
+                        continue;
+                    }
+                }
                 var cellCache = hgtCache;
                 if (getTerrainSource() === 'mapterhorn') {
                     try {
@@ -3461,7 +3820,7 @@
                     } catch (e) {
                         if (stopped() || e.message === 'ABORTED') return;   // cancelled: this run ends quietly
                         appendLog('Mapterhorn fetch failed: ' + e.message, true);
-                        showTerrainSourceFallbackPrompt(tiles, e);
+                        showTerrainSourceFallbackPrompt(tiles, e, opts, out.sd ? out.sd.written : 0);
                         return;
                     }
                 } else {
@@ -3485,7 +3844,7 @@
                             document.getElementById('downloadStatus').innerText = prefix + msg;
                         });
                         hgtCache[primaryKey] = makeHgtView(hgtData);
-                        hgtDbPut(primaryKey, hgtData.buffer || hgtData);
+                        if (terrainCacheStoreNew && !stopped()) hgtDbPut(primaryKey, hgtData.buffer || hgtData);
                         document.getElementById('downloadStatus').innerText = prefix + '✅ Downloaded ' + name + ' (' + (hgtData.length / 1048576).toFixed(1) + ' MB)';
                         appendLog('Downloaded ' + name + '.hgt (' + (hgtData.length / 1048576).toFixed(1) + ' MB)');
                     } catch (e) {
@@ -3508,6 +3867,8 @@
                         document.getElementById('syncInfo').innerHTML =
                             '<div style="color:#aaa; font-size:13px; line-height:1.6; margin:8px 0;">' +
                             why + '<br><br>' +
+                            (out.sd && out.sd.written > 0 ? out.sd.written + ' file(s) already written stay on the SD card.<br><br>' : '') +
+                            (out.zip ? 'The unfinished ZIP file was removed.<br><br>' : '') +
                             '<b style="color:#ff9800;">Option 1:</b> Click <b style="color:#87b025;">Import HGT Files</b> and select .hgt.gz files ' +
                             'downloaded from:<br><a href="' + srtmUrl(tile.lat, tile.lon) + '" target="_blank" style="color:#87b025; word-break:break-all; font-size:11px;">' + srtmUrl(tile.lat, tile.lon) + '</a>' +
                             (location.protocol === 'file:'
@@ -3537,7 +3898,7 @@
                         try {
                             var nData = await fetchSrtmTile(neighbors[ni][0], neighbors[ni][1]);
                             hgtCache[nKey] = makeHgtView(nData);
-                            hgtDbPut(nKey, nData.buffer || nData);
+                            if (terrainCacheStoreNew && !stopped()) hgtDbPut(nKey, nData.buffer || nData);
                         } catch (e) { /* adjacent tile not available — will clamp at edge */ }
                         }
                     }
@@ -3545,29 +3906,57 @@
                 }
                 if (stopped()) return;
                 document.getElementById('downloadStatus').innerText = prefix + '⚙️ Converting ' + name + ' to ' + terrainExt() + '...';
+                var datData = null;
                 try {
                     var capCompleted = completed;
                     var capPrefix = prefix;
                     var capName = name;
-                    var datData = await createDatFromHgt(tile.lat, tile.lon, cellCache, function(done, total) {
+                    datData = await createDatFromHgt(tile.lat, tile.lon, cellCache, function(done, total) {
                         if (stopped()) return;
                         var pct = ((capCompleted + done / total) / totalTiles * 100).toFixed(0);
                         document.getElementById('progressFill').style.width = pct + '%';
                         document.getElementById('downloadStatus').innerText = capPrefix + '⚙️ Converting ' + capName + ' (' + Math.round(done / total * 100) + '%)';
                     });
-                    if (stopped()) return;
-                    datFiles.push({ name: terrainDatFilename(tile.lat, tile.lon), data: datData });
-                    document.getElementById('downloadStatus').innerText = prefix + '✅ ' + terrainDatFilename(tile.lat, tile.lon) + ' (' + (datData.length / 1048576).toFixed(1) + ' MB)';
-                    appendLog('Generated ' + terrainDatFilename(tile.lat, tile.lon) + ' (' + (datData.length / 1048576).toFixed(1) + ' MB)');
                 } catch (e) {
                     if (stopped()) return;
                     appendLog('Conversion failed for ' + name + ': ' + e.message, true);
                     terrainNotGenerated++;
                 }
+                if (stopped()) return;
+                if (datData) {
+                    var outName = terrainDatFilename(tile.lat, tile.lon);
+                    var outMB = (datData.length / 1048576).toFixed(1);
+                    appendLog('Generated ' + outName + ' (' + outMB + ' MB)');
+                    if (out.sd) {
+                        var capOutName = outName;
+                        var wres = await out.sd.write({ name: outName, data: datData }, function(bytes) {
+                            if (stopped()) return;
+                            document.getElementById('downloadStatus').innerText = capPrefix + '💾 Writing ' + capOutName + ' to the SD card (' + Math.round(bytes / datData.length * 100) + '%)';
+                        });
+                        if (wres === 'cancelled' || stopped()) return;
+                        datFiles.push({ name: outName });   // the data is on the card: not kept in memory
+                    } else if (out.zip) {
+                        document.getElementById('downloadStatus').innerText = prefix + '🗜️ Adding ' + outName + ' to the ZIP...';
+                        try {
+                            await out.zip.add(outName, datData);
+                        } catch (e) {
+                            if (stopped()) return;
+                            showTerrainOutputError('Writing the ZIP failed: ' + e.message);
+                            return;
+                        }
+                        if (stopped()) return;
+                        datFiles.push({ name: outName });   // the data is in the ZIP file: not kept in memory
+                    } else {
+                        datFiles.push({ name: outName, data: datData });
+                    }
+                    document.getElementById('downloadStatus').innerText = prefix + '✅ ' + outName + ' (' + outMB + ' MB)';
+                }
+                datData = null;
                 completed++;
+                releaseGrids(ti);
             }
-            // Share downloaded HGT tiles with live altitude readout
-            Object.keys(hgtCache).forEach(function(k) { liveAltCache[k] = hgtCache[k]; });
+            // Share the grids still in memory with the live altitude readout
+            Object.keys(hgtCache).forEach(function(k) { liveAltRemember(k, hgtCache[k]); });
             updateHgtCacheInfo();
             if (stopped()) return;   // a cancelled run never touches the dialog again
             if (datFiles.length === 0) {
@@ -3578,27 +3967,21 @@
                 if (cb) { cb.innerText = 'Close'; cb.className = 'btn-confirm'; cb.onclick = closeSync; cb.style.display = 'block'; }
                 return;
             }
-            if (sdHandle) {
+            if (out.sd) {
+                showTerrainComplete(datFiles.length, out.sd.failed, out.sd.skipped);
+            } else if (out.zip) {
+                document.getElementById('downloadStatus').innerText = 'Finishing the ZIP...';
                 try {
-                    var p = await sdHandle.queryPermission({ mode: 'readwrite' });
-                    if (p !== 'granted') throw new Error('lost');
+                    await out.zip.finish();
+                    out.zipDone = true;
                 } catch (e) {
-                    resetSDButton();
-                    sdHandle = null;
+                    if (stopped()) return;
+                    showTerrainOutputError('Writing the ZIP failed: ' + e.message);
+                    return;
                 }
                 if (stopped()) return;
-            }
-            if (sdHandle) {
-                var totalSizeMB = datFiles.reduce(function(s, f) { return s + f.data.length; }, 0) / 1048576;
-                document.getElementById('modalHeader').innerText = 'Writing to SD Card...';
-                document.getElementById('syncInfo').innerHTML =
-                    '<div class="sync-info-row"><span>Target:</span><span>' + terrainSourceLabel() + '</span></div>' +
-                    '<div class="sync-info-row"><span>Terrain Files:</span><span>' + datFiles.length + ' ' + terrainExt() + ' file(s)</span></div>' +
-                    '<div class="sync-info-row"><span>Total Size:</span><span>~' + totalSizeMB.toFixed(0) + ' MB</span></div>' +
-                    '<div class="sync-info-row"><span>Files:</span><span style="font-size:10px;">' + datFiles.map(function(f) { return f.name; }).join(', ') + '</span></div>' +
-                    '<div style="margin:6px 0; font-size:11px; color:#aaa;">\u26a0\ufe0f FREESPAC.E will be auto-deleted from SD card during sync. INAV will recreate it on next boot.</div>';
-                document.getElementById('downloadStatus').innerText = 'Syncing to SD card...';
-                await writeTerrainToSD(datFiles, startTime, myRun);
+                appendLog('ZIP saved (' + (out.zip.size() / 1048576).toFixed(0) + ' MB): ' + opts.zipHandle.name);
+                showTerrainComplete(datFiles.length, 0);
             } else {
                 document.getElementById('downloadStatus').innerText = 'Generation complete!';
                 document.getElementById('modalActions').style.display = 'flex';
@@ -3730,9 +4113,16 @@
                         continue;
                     }
                     tileCache[hLat + '_' + hLon] = makeHgtView(hgtArr);
-                    hgtDbPut(hLat + '_' + hLon, hgtArr.buffer.slice(hgtArr.byteOffset, hgtArr.byteOffset + hgtArr.byteLength));
                     primaryTiles.push({ lat: hLat, lon: hLon, name: hf.name });
                 }
+                // Keep the imported grids in the cache (within its 500 MB limit) for later runs and the live readout
+                var importKeys = Object.keys(tileCache);
+                await terrainCacheBeginRun(importKeys);
+                if (stopped()) return;
+                if (terrainCacheStoreNew) importKeys.forEach(function(k) {
+                    var v = tileCache[k];
+                    hgtDbPut(k, v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength));
+                });
                 for (var pi = 0; pi < primaryTiles.length; pi++) {
                     if (stopped()) return;
                     var pt = primaryTiles[pi];
@@ -3752,7 +4142,7 @@
                     }
                 }
                 // Share imported HGT tiles with live altitude readout
-                Object.keys(tileCache).forEach(function(k) { liveAltCache[k] = tileCache[k]; });
+                Object.keys(tileCache).forEach(function(k) { liveAltRemember(k, tileCache[k]); });
                 updateHgtCacheInfo();
             }
             if (stopped()) return;
@@ -3830,19 +4220,26 @@
             // Grids needed for the download estimate. SRTM downloads whole neighbor tiles
             // too; Mapterhorn fetches only thin edge strips for neighbors, so its estimate
             // counts the primary grids alone.
-            var hgtKeysSet = new Set();
-            tiles.forEach(function(t) {
-                hgtKeysSet.add(t.lat + '_' + t.lon);
-                if (source !== 'mapterhorn') {
-                    hgtKeysSet.add(t.lat + '_' + (t.lon + 1));
-                    hgtKeysSet.add((t.lat + 1) + '_' + t.lon);
-                    hgtKeysSet.add((t.lat + 1) + '_' + (t.lon + 1));
-                }
-            });
-            var totalHgt = hgtKeysSet.size;
+            var areaKeys = terrainAreaCacheKeys(tiles, source);
+            var totalHgt = areaKeys.length;
             var cachedSet = await hgtDbCachedSet();
             var cachedCount = 0;
-            hgtKeysSet.forEach(function(k) { if (cachedSet.has(source === 'mapterhorn' ? TERRAIN_GRID_CACHE_PREFIX + k : k)) cachedCount++; });
+            areaKeys.forEach(function(k) { if (cachedSet.has(k)) cachedCount++; });
+            var cachePlan = await terrainCachePlan(areaKeys);
+            var cacheNote = cachePlan.tooBig
+                ? 'Elevation cache: this area needs ~' + Math.round(totalHgt * 25.9) + ' MB — more than the cache keeps (500 MB): nothing new is stored here, the saved data stays.'
+                : (cachePlan.evict.length ? 'Elevation cache (500 MB): ' + cachePlan.evict.length + ' saved grid(s) not used for the longest time will make room.' : '');
+            // Output for a large area without an SD card: straight into a ZIP file (Chrome/Edge) or a warning
+            var outMB = Number(totalSizeMB);
+            var canStreamZip = typeof window.showSaveFilePicker === 'function';
+            var largeZip = !sdHandle && outMB > TERRAIN_LARGE_ZIP_MB;
+            var zipTooBig = largeZip && !canStreamZip && outMB >= TERRAIN_MEMORY_ZIP_MAX_MB;
+            var largeNote = !largeZip ? ''
+                : (canStreamZip
+                    ? 'Large area (~' + outMB + ' MB): you will be asked where to save the ZIP, and each file goes straight into it. To write to the SD card instead, link it before you start.'
+                    : (zipTooBig
+                        ? 'Too large for a ZIP in this browser (~' + outMB + ' MB, over 4 GB). Use Chrome or Edge, or select a smaller area.'
+                        : 'Large area (~' + outMB + ' MB): this browser builds the ZIP in memory and may run out of it. Use Chrome or Edge, or select a smaller area.'));
             var cacheInfo = cachedCount > 0
                 ? (cachedCount === totalHgt
                     ? '<span style="color:#87b025;">All ' + totalHgt + ' elevation grid(s) cached — little or no download needed</span>'
@@ -3871,7 +4268,9 @@
                 '</div>' +
                 (sdHandle
                     ? '<div style="margin:6px 0; font-size:11px; color:#aaa;">\u26a0\ufe0f FREESPAC.E will be auto-deleted from SD card during sync. INAV will recreate it on next boot.</div>'
-                    : '<div style="margin:6px 0; font-size:11px; color:#aaa;">\u26a0\ufe0f Delete FREESPAC.E from the SD card before copying. INAV will recreate it on next boot.</div>');
+                    : '<div style="margin:6px 0; font-size:11px; color:#aaa;">\u26a0\ufe0f Delete FREESPAC.E from the SD card before copying. INAV will recreate it on next boot.</div>') +
+                (cacheNote ? '<div style="margin:6px 0; font-size:11px; color:#aaa;">' + cacheNote + '</div>' : '') +
+                (largeNote ? '<div style="margin:6px 0; font-size:12px; color:' + (zipTooBig ? '#ff5252' : '#ff9800') + ';">' + largeNote + '</div>' : '');
 
             var cancelBtn = document.getElementById('modalActions').querySelector('.btn-cancel');
             if (cancelBtn) { cancelBtn.innerText = 'Close'; cancelBtn.onclick = closeSync; cancelBtn.style.display = 'block'; }
@@ -3879,8 +4278,26 @@
             var mainBtn = document.getElementById('mainConfirmBtn');
             mainBtn.innerText = sdHandle ? '\ud83c\udf0d Generate & Sync' : '\ud83c\udf0d Generate & Download';
             mainBtn.className = 'btn-confirm';
-            mainBtn.style.display = 'block';
-            mainBtn.onclick = function() { terrainGenerateAndSync(tiles); };
+            mainBtn.style.display = zipTooBig ? 'none' : 'block';
+            mainBtn.onclick = async function() {
+                if (largeZip && canStreamZip && !sdHandle) {
+                    var zipHandle;
+                    try { zipHandle = await pickTerrainZipFile(); }
+                    catch (e) {
+                        if (outMB < TERRAIN_MEMORY_ZIP_MAX_MB &&
+                            confirm('The save dialog could not open (' + e.message + ').\n\nBuild the ZIP in this browser\'s memory instead? A large area may run out of memory.')) {
+                            terrainGenerateAndSync(tiles);
+                        } else if (outMB >= TERRAIN_MEMORY_ZIP_MAX_MB) {
+                            alert('The save dialog could not open (' + e.message + '), and this area is too large for a ZIP in memory. Link the SD card, or select a smaller area.');
+                        }
+                        return;
+                    }
+                    if (!zipHandle) return;   // the user closed the save dialog
+                    terrainGenerateAndSync(tiles, { zipHandle: zipHandle });
+                    return;
+                }
+                terrainGenerateAndSync(tiles);
+            };
 
             var importBtn = document.getElementById('terrainImportBtn');
             if (importBtn) importBtn.style.display = 'none';
