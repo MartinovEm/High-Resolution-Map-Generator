@@ -68,6 +68,7 @@
         .slider:before { position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; }
         input:checked + .slider { background-color: #87b025; }
         input:checked + .slider:before { transform: translateX(20px); }
+        input:disabled + .slider { cursor: default; }
 
         #syncDock { display: flex; flex-direction: column; gap: 8px; }
         #syncDockMapHost { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom, 0px) + var(--viewport-bottom-offset, 0px)); z-index: 1006; pointer-events: none; width: 300px; max-width: calc(100vw - 20px); }
@@ -93,7 +94,7 @@
         #map.sync-dock-visible .leaflet-bottom { bottom: calc(10px + env(safe-area-inset-bottom, 0px) + var(--viewport-bottom-offset, 0px)) !important; }
         #mouse-coords { position: absolute; bottom: calc(36px + env(safe-area-inset-bottom, 0px) + var(--viewport-bottom-offset, 0px)); right: 10px; white-space: nowrap; }
         .measuring-addon { border-right: 1px solid rgba(135, 176, 37, 0.5); margin-right: 10px; padding-right: 10px; color: #ffeb3b; }
-        #alt-output { border-left: 1px solid rgba(135, 176, 37, 0.5); margin-left: 10px; padding-left: 10px; color: #87b025; }
+        #alt-output { border-left: 1px solid rgba(135, 176, 37, 0.5); margin-left: 10px; padding-left: 10px; color: #87b025; min-width: 6.5em; }
         
         #zoom-display-map, #measure-btn-map, #fullscreen-btn-map { position: absolute; right: 10px; z-index: 1005; background: rgba(30, 30, 30, 0.9); color: #87b025; border: 2px solid #87b025; border-radius: 4px; font-weight: bold; box-shadow: 0 0 10px rgba(0,0,0,0.5); font-size: 11px; width: 101px; height: 26px; display: flex; align-items: center; justify-content: center; transition: 0.3s; }
         #zoom-display-map { top: 10px; pointer-events: none; }
@@ -1318,6 +1319,7 @@
         }
         var liveAltEnabled = false;
         var liveAltCache = {};
+        var liveAltTimer = null, liveAltSeq = 0;   // Mapterhorn readout: pending lookup and the number of the latest one
 
         // ---- IndexedDB HGT Cache (persist downloaded SRTM tiles for resume / reuse) ----
         var hgtDbInstance = null;
@@ -1527,14 +1529,37 @@
 
         function toggleLiveAlt() {
             liveAltEnabled = document.getElementById('terrainAltToggle').checked;
-            document.getElementById('alt-output').style.display = liveAltEnabled ? 'inline' : 'none';
+            clearTimeout(liveAltTimer);   // a pending Mapterhorn lookup belongs to the previous mode
+            liveAltSeq++;
+            document.getElementById('alt-output').style.display = liveAltEnabled ? 'inline-block' : 'none';
             document.getElementById('terrainAltHint').style.display = liveAltEnabled ? '' : 'none';
             if (!liveAltEnabled) document.getElementById('alt-output').innerText = 'Alt: —';
+            updateSyncDockBottomAlignment();   // the coordinates box changed width: keep the docked Sync button clear of it
+        }
+
+        /* With Mapterhorn the readout is always on (heights come on demand); with SRTM it is off by default and uses the
+           grids of generated squares, as before. */
+        const LIVE_ALT_HINT_SRTM = 'Altitude available after generating terrain files — uses locally cached elevation data to avoid unnecessary server requests.';
+        const LIVE_ALT_HINT_MAPTERHORN = 'Hold the mouse still for a moment (~0.3 s) to see the ground elevation under it.';
+        function updateLiveAltUI() {
+            var toggle = document.getElementById('terrainAltToggle');
+            var hint = document.getElementById('terrainAltHint');
+            if (!toggle || !hint) return;
+            if (isTerrainMode() && getTerrainSource() === 'mapterhorn') {
+                toggle.checked = true;
+                toggle.disabled = true;
+                hint.innerText = LIVE_ALT_HINT_MAPTERHORN;
+            } else {
+                if (toggle.disabled) { toggle.disabled = false; toggle.checked = false; }   // SRTM: off by default
+                hint.innerText = LIVE_ALT_HINT_SRTM;
+            }
+            toggleLiveAlt();
         }
 
         /* Keep a grid for the live altitude readout: the 12 most recent only (each 25.9 MB). */
         const LIVE_ALT_MAX_GRIDS = 12;
         function liveAltRemember(key, view) {
+            if (getTerrainSource() === 'mapterhorn') return;   // Mapterhorn's readout reads tiles, not these grids
             delete liveAltCache[key];
             liveAltCache[key] = view;
             var keys = Object.keys(liveAltCache);
@@ -1556,11 +1581,79 @@
             return v < 0 ? 0 : v;
         }
 
+        /*
+         * Live altitude from Mapterhorn: once the mouse rests LIVE_ALT_DELAY_MS, the height under it is read from the
+         * Mapterhorn tile there (plus its neighbour at a tile edge), with the zoom and bilinear sampling the terrain files
+         * use, and negative heights shown as 0 m as in the files. The last LIVE_ALT_TILE_CACHE tiles stay in memory, so
+         * nearby moves need no new request. SRTM keeps the grids of generated squares.
+         */
+        const LIVE_ALT_DELAY_MS = 300;
+        const LIVE_ALT_TILE_CACHE = 16;
+        var liveAltTiles = {};                  // 'z/x/y' -> Promise of the tile's heights (null = open sea)
+        function liveAltTile(z, x, y) {
+            var key = z + '/' + x + '/' + y;
+            var p = liveAltTiles[key];
+            if (p) { delete liveAltTiles[key]; liveAltTiles[key] = p; return p; }   // most recently used last
+            p = fetchMapterhornTileRaw(z, x, y).then(function(tile) {
+                if (tile !== null) return tile;
+                // 404 = open sea only if a known land tile loads (else the tile server is not serving Mapterhorn data)
+                return mapterhornCanaryOk(z, 'live').then(function(ok) {
+                    if (ok) return null;
+                    delete mapterhornCanary['live:' + z];   // ask again next time
+                    throw new Error('Mapterhorn tile server answers 404 even for land');
+                });
+            });
+            p.catch(function() { if (liveAltTiles[key] === p) delete liveAltTiles[key]; });   // asked again next time
+            liveAltTiles[key] = p;
+            var keys = Object.keys(liveAltTiles);
+            for (var i = 0; i < keys.length - LIVE_ALT_TILE_CACHE; i++) delete liveAltTiles[keys[i]];
+            return p;
+        }
+        async function mapterhornAltAt(lat, lon) {
+            if (lat > 85.05 || lat < -85.05) return null;   // Mapterhorn has no data there
+            var z = terrariumZoom(lat);
+            var xp = lonToPixelX(lon, z), yp = latToPixelY(lat, z);
+            // The four pixels the bilinear sampling uses; at a tile's edge they reach into the neighbour tile(s).
+            var x0 = Math.floor(xp - 0.5), y0 = Math.floor(yp - 0.5), need = {};
+            [x0, x0 + 1].forEach(function(px) {
+                [y0, y0 + 1].forEach(function(py) {
+                    var tx = Math.floor(px / TERRARIUM_TILE_PX), ty = Math.floor(py / TERRARIUM_TILE_PX);
+                    need[tx + '_' + ty] = [tx, ty];
+                });
+            });
+            var keys = Object.keys(need);
+            var got = await Promise.all(keys.map(function(k) { return liveAltTile(z, need[k][0], need[k][1]); }));
+            var tiles = {};
+            keys.forEach(function(k, i) { tiles[k] = got[i] || SEA_TILE; });   // no tile: open sea, 0 m
+            var v = Math.round(makeTerrariumSampler(z, tiles, [x0, x0 + 1, y0, y0 + 1])(xp, yp));
+            return v < 0 ? 0 : v;
+        }
+        function liveAltFromMapterhorn() { return isTerrainMode() && getTerrainSource() === 'mapterhorn'; }
+
         map.on('mousemove', e => {
             document.getElementById('coords-output').innerText = `Lat: ${e.latlng.lat.toFixed(4)}, Lng: ${e.latlng.lng.toFixed(4)}`;
             if (!liveAltEnabled) return;
+            var altOut = document.getElementById('alt-output');
+            if (liveAltFromMapterhorn()) {
+                clearTimeout(liveAltTimer);
+                var seq = ++liveAltSeq, ll = e.latlng.wrap();
+                altOut.innerText = 'Alt: …';
+                liveAltTimer = setTimeout(function() {
+                    mapterhornAltAt(ll.lat, ll.lng).then(function(alt) {
+                        if (seq === liveAltSeq) altOut.innerText = alt === null ? 'Alt: —' : 'Alt: ' + alt + 'm';
+                    }, function() {
+                        if (seq === liveAltSeq) altOut.innerText = 'Alt: —';
+                    });
+                }, LIVE_ALT_DELAY_MS);
+                return;
+            }
             var alt = getAltFromCache(e.latlng.lat, e.latlng.lng);
-            document.getElementById('alt-output').innerText = alt !== null ? 'Alt: ' + alt + 'm' : 'Alt: —';
+            altOut.innerText = alt !== null ? 'Alt: ' + alt + 'm' : 'Alt: —';
+        });
+        map.on('mouseout', () => {   // the mouse left the map: no request for a point it no longer rests on
+            clearTimeout(liveAltTimer);
+            liveAltSeq++;
+            if (liveAltFromMapterhorn()) document.getElementById('alt-output').innerText = 'Alt: —';
         });
         map.on('move', () => { if (isMeasuring && measureStart) { const currentCenter = map.getCenter(); const distM = measureStart.distanceTo(currentCenter); const combined = `${Math.round(distM)}m / ${Math.round(distM*3.28)}ft`; document.getElementById('hud-measure-popup').innerText = combined; document.getElementById('measure-output').innerText = combined; if (measureLine) map.removeLayer(measureLine); measureLine = L.polyline([measureStart, currentCenter], {color: mapContainer.classList.contains('dark-contrast-theme') ? '#fff' : '#87b025', weight: 3, dashArray: '5, 5'}).addTo(map); } });
 
@@ -2351,6 +2444,7 @@
             document.getElementById('terrainFormatDiv').style.display = isTerrain ? '' : 'none';
             document.getElementById('terrainAltDiv').style.display = isTerrain ? '' : 'none';
             if (!isTerrain) { document.getElementById('terrainAltToggle').checked = false; toggleLiveAlt(); }
+            else updateLiveAltUI();
             if (isTerrain) {
                 const yst = document.getElementById('yaapuSubTargetDiv');
                 if (yst) yst.style.display = 'none';
@@ -2416,6 +2510,7 @@
         function onTerrainSourceChange() {
             liveAltCache = {};   // the readout shows the selected source only
             updateTerrainSourceUI();
+            updateLiveAltUI();
             updateTerrainStatus();
         }
 
