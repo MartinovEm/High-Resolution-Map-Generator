@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/readme-banner.png" alt="High-Resolution Map Generator" width="840"></p>
 
-This is a web-based tool for generating and exporting 100x100 map tiles from high-resolution map providers, designed for RC pilots and hobbyists using **b14ckyy ETHOS Mapping Widget** or **Yaapu mapping widgets** on their radios. It also supports generating **Terrain** elevation data files for INAV flight controllers (**.TER**, the default) or ArduPilot (**.DAT**), from either **Mapterhorn** (default) or **NASA SRTM** elevation data. A **Custom Tile Export** delivers full-resolution 256x256 tiles as a ZIP, for use in other map software. It enables quick, straightforward operation by selection of a flying area and direct download of compatible map tiles or terrain files to your SD card or as a ZIP file for later transfer.
+This is a web-based tool for generating and exporting 100x100 map tiles from high-resolution map providers, designed for RC pilots and hobbyists using **b14ckyy ETHOS Mapping Widget**, **OmniDeck** or **Yaapu mapping widgets** on their radios. It also supports generating **Terrain** elevation data files for INAV flight controllers (**.TER**, the default) or ArduPilot (**.DAT**), from either **Mapterhorn** (default) or **NASA SRTM** elevation data. A **Custom Tile Export** delivers full-resolution 256x256 tiles as a ZIP, for use in other map software. It enables quick, straightforward operation by selection of a flying area and direct download of compatible map tiles or terrain files to your SD card or as a ZIP file for later transfer.
 
 ⚠️ **You can use the tool online without downloading** by visiting: [https://martinovem.github.io/High-Resolution-Map-Generator/](https://martinovem.github.io/High-Resolution-Map-Generator/)
 
@@ -43,6 +43,11 @@ This is a web-based tool for generating and exporting 100x100 map tiles from hig
 	- **[b14ckyy ETHOS Mapping Widget](https://github.com/b14ckyy/ETHOSMappingWidget-Revisited):**
 	 - Output format: JPEG 70% quality
 	 - Output path: `/bitmaps/ethosmaps/maps/{Provider}/{MapType}/{Zoom}/{X or Y}/{Y or X}.jpg`
+	- **[OmniDeck](https://github.com/erwinquilloy/OmniDeck)** (ETHOS and EdgeTX telemetry widget; same tile layout as b14ckyy):
+	 - Output format: JPEG 70% quality
+	 - Output path, **OmniDeck - ETHOS:** `/bitmaps/ethosmaps/maps/{Provider}/{MapType}/{Zoom}/{X or Y}/{Y or X}.jpg`
+	 - Output path, **OmniDeck - EdgeTX:** `/IMAGES/ethosmaps/maps/{Provider}/{MapType}/{Zoom}/{X or Y}/{Y or X}.jpg` (the ZIP starts with `IMAGES/`)
+	 - ESRI tiles are stored `{Y}/{X}`, all other providers `{X}/{Y}`, as for b14ckyy.
 	- **[Yaapu - ETHOS](https://github.com/yaapu/EthosMappingWidget/tree/main):**
 	 - Output format: JPEG
 	 - Output path: `/bitmaps/yaapu/maps/{GoogleMapType}/{Zoom}/{Y}/s_{X}.jpg`
@@ -137,12 +142,12 @@ So **Mapterhorn is roughly twice as accurate as SRTM** on bare ground and is the
 	- (Optional) Click "Link SD Card" (or "Link FC SD Card" for INAV Terrain) to connect your SD card for direct export. Not used by **Custom Tile Export**, which always downloads a ZIP.
 
 3. **Select Output Target**
-	- Choose the widget type based on the Lua script installed on your radio (**b14ckyy** or **Yaapu**), select **Terrain** to generate elevation data for your flight controller, or select **Custom Tile Export** for full-resolution 256x256 tiles as a ZIP.
+	- Choose the widget type based on the Lua script installed on your radio (**b14ckyy**, **OmniDeck** or **Yaapu**), select **Terrain** to generate elevation data for your flight controller, or select **Custom Tile Export** for full-resolution 256x256 tiles as a ZIP.
 
 4. **Set Project Name**
 
 5. **Set Provider and Map Type**
-	- For b14ckyy, Yaapu and Custom Tile Export targets, select the map provider and type.
+	- For b14ckyy, OmniDeck, Yaapu and Custom Tile Export targets, select the map provider and type.
 	- If you choose **MapTiler**, paste your free MapTiler API key into the box that appears — you only need to enter it once. Get a free key at [maptiler.com](https://www.maptiler.com/).
 	- For **Terrain**, use the **Provider** picker to choose the elevation source — **Mapterhorn** (default) or **Mapzen (NASA) SRTM** — and the **Output Format** picker to choose **.TER (INAV Terrain)** (default) or **.DAT (ArduPilot, 30m)**. The map is automatically set to OSM (map tiles are not exported — only elevation data).
 
@@ -169,7 +174,7 @@ So **Mapterhorn is roughly twice as accurate as SRTM** on bare ground and is the
 9. **Edit Area (Optional)**
 
 10. **Sync or Download**
-	 - **For b14ckyy / Yaapu:** Click "Sync to SD Card" to export tiles. If SD card is not connected, a ZIP download will be offered.
+	 - **For b14ckyy / OmniDeck / Yaapu:** Click "Sync to SD Card" to export tiles. If SD card is not connected, a ZIP download will be offered.
 
 	 <img width="1366" height="768" alt="image" src="https://github.com/user-attachments/assets/4f859e99-b11d-4cb8-afb0-a8634ccf848f" />
 
@@ -188,6 +193,8 @@ So **Mapterhorn is roughly twice as accurate as SRTM** on bare ground and is the
 11. **Transfer to Device**
 	 - **b14ckyy / Yaapu - ETHOS:** If you downloaded a ZIP, extract it and copy the extracted folder `ethosmaps` (b14ckyy) or `yaapu` (Yaapu - ETHOS) into the `bitmaps/` folder of your radio's SD card.
 	 - **Yaapu - EdgeTX:** The ZIP already contains the `IMAGES` folder (`IMAGES/yaapu/maps/...`). Extract it and copy that `IMAGES` folder to the root of your radio's SD card, where it merges with the existing `IMAGES` folder.
+	 - **OmniDeck - ETHOS:** If you downloaded a ZIP, extract it and copy the extracted folder `ethosmaps` into the `bitmaps/` folder of your radio's SD card.
+	 - **OmniDeck - EdgeTX:** The ZIP already contains the `IMAGES` folder (`IMAGES/ethosmaps/maps/...`). Extract it and copy that `IMAGES` folder to the root of your radio's SD card, where it merges with the existing `IMAGES` folder.
 	 - **Terrain (INAV, `.TER`):** If you downloaded a ZIP, extract the terrain files and copy them to the root of the flight controller's SD card (e.g. `N42E023.TER`). Then enable terrain in the INAV CLI: `set terrain_enabled = ON`, `save`.
 	 - **Terrain (ArduPilot, `.DAT`):** If you downloaded a ZIP, extract it and copy its `APM` folder to the root of the SD card, so the files end up in `APM/TERRAIN` (e.g. `APM/TERRAIN/N42E023.DAT`) — ArduPilot does not read terrain files from the card root. Then set the parameters `TERRAIN_ENABLE = 1` and `TERRAIN_SPACING = 30` (the files have a 30 m grid; with ArduPilot's default of 100 it ignores them and downloads its own data) and reboot the flight controller. If ArduPilot already downloaded files with the same names, replace them.
 	 - The Mapterhorn ZIP also includes a `NOTICE.txt` with the required data attribution — keep it with the files if you redistribute them.
