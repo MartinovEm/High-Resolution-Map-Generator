@@ -186,7 +186,8 @@ So **Mapterhorn is roughly twice as accurate as SRTM** on bare ground and is the
 
 
 11. **Transfer to Device**
-	 - **b14ckyy / Yaapu:** If you downloaded a ZIP, extract it and copy the extracted folder `ethosmaps` or `yaapu` to your radio's SD card → `bitmaps/`
+	 - **b14ckyy / Yaapu - ETHOS:** If you downloaded a ZIP, extract it and copy the extracted folder `ethosmaps` (b14ckyy) or `yaapu` (Yaapu - ETHOS) into the `bitmaps/` folder of your radio's SD card.
+	 - **Yaapu - EdgeTX:** The ZIP already contains the `IMAGES` folder (`IMAGES/yaapu/maps/...`). Extract it and copy that `IMAGES` folder to the root of your radio's SD card, where it merges with the existing `IMAGES` folder.
 	 - **Terrain (INAV, `.TER`):** If you downloaded a ZIP, extract the terrain files and copy them to the root of the flight controller's SD card (e.g. `N42E023.TER`). Then enable terrain in the INAV CLI: `set terrain_enabled = ON`, `save`.
 	 - **Terrain (ArduPilot, `.DAT`):** If you downloaded a ZIP, extract it and copy its `APM` folder to the root of the SD card, so the files end up in `APM/TERRAIN` (e.g. `APM/TERRAIN/N42E023.DAT`) — ArduPilot does not read terrain files from the card root. Then set the parameters `TERRAIN_ENABLE = 1` and `TERRAIN_SPACING = 30` (the files have a 30 m grid; with ArduPilot's default of 100 it ignores them and downloads its own data) and reboot the flight controller. If ArduPilot already downloaded files with the same names, replace them.
 	 - The Mapterhorn ZIP also includes a `NOTICE.txt` with the required data attribution — keep it with the files if you redistribute them.
