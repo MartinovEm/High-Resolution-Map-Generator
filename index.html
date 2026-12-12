@@ -4,7 +4,24 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ethos High-Res Tile Generator</title>
+    <title>High-Resolution Map Generator</title>
+    <meta name="description" content="Map tiles for radio map widgets and terrain files for INAV and ArduPilot flight controllers, straight to your SD card or as a ZIP. Free, runs in your browser.">
+    <meta name="theme-color" content="#1e1e1e">
+    <!-- Sharing preview (Facebook and others read these; after a change, refresh it with Facebook's Sharing Debugger) -->
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="High-Resolution Map Generator">
+    <meta property="og:description" content="Map tiles for radio map widgets and terrain files for INAV and ArduPilot flight controllers, straight to your SD card or as a ZIP. Free, runs in your browser.">
+    <meta property="og:url" content="https://martinovem.github.io/High-Resolution-Map-Generator/">
+    <meta property="og:image" content="https://martinovem.github.io/High-Resolution-Map-Generator/assets/preview.png?v=1">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="High-Res Map Generator: map tiles for radio map widgets, terrain files for INAV and ArduPilot">
+    <meta name="twitter:card" content="summary_large_image">
+    <!-- Icons and "install as app" (manifest.webmanifest + assets/; no service worker: every start loads the current version) -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20512%20512'%3E%20%3Crect%20x='16'%20y='16'%20width='480'%20height='480'%20rx='96'%20fill='%231e1e1e'%20stroke='%2387b025'%20stroke-width='24'/%3E%20%3Cg%20stroke='%237a7a7a'%20stroke-width='14'%3E%3Cline%20x1='176'%20y1='36'%20x2='176'%20y2='476'/%3E%3Cline%20x1='336'%20y1='36'%20x2='336'%20y2='476'/%3E%3Cline%20x1='36'%20y1='176'%20x2='476'%20y2='176'/%3E%3Cline%20x1='36'%20y1='336'%20x2='476'%20y2='336'/%3E%3C/g%3E%20%3Cpath%20d='M60%20430%20L205%20236%20L280%20336%20L338%20268%20L452%20430%20Z'%20fill='%2387b025'/%3E%20%3Cpath%20d='M205%20236%20L242%20286%20L221%20280%20L204%20300%20L186%20276%20L168%20288%20Z'%20fill='%23fff'/%3E%20%3C/svg%3E">
+    <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=1">
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=1">
+    <link rel="manifest" href="manifest.webmanifest">
     
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
@@ -281,6 +298,8 @@
         </div>
         <button id="clearCacheBtn" onclick="clearHgtCacheUI()" style="display:none; padding:6px 10px; font-size:12px; background:#2a2a2a; color:#87b025; border:1px solid #444; border-radius:4px; cursor:pointer; width:100%;" aria-label="Clear HGT Cache"><span id="hgtCacheInfo"></span></button>
         <button id="restoreBtn" onclick="restoreSettings()" style="padding: 6px 10px; font-size: 12px; background: #ff4444; color: white;" aria-label="Restore Settings">🔄 Restore Settings</button>
+        <button id="installBtn" type="button" style="display:none; padding: 6px 10px; font-size: 12px; background: #2a2a2a; color: #87b025; border: 1px solid #444;" aria-label="Install as app" aria-controls="installNote" aria-expanded="false">📱 Install as app</button>
+        <div id="installNote" role="status" style="display:none; font-size: 11px; color: #ff9800; font-style: italic; margin-top: 4px;"></div>
     </div>
 
     <div id="map" oncontextmenu="return false;">
@@ -535,7 +554,10 @@
                 map.classList.add('sync-dock-visible');
                 updateSyncDockBottomAlignment();
             } else {
-                if (syncDock.parentElement !== controls) controls.appendChild(syncDock);
+                if (syncDock.parentElement !== controls) {   // back to its place above the cache / restore / install buttons
+                    var before = document.getElementById('clearCacheBtn');
+                    if (before && before.parentElement === controls) controls.insertBefore(syncDock, before); else controls.appendChild(syncDock);
+                }
                 syncDock.classList.remove('map-dock');
                 map.classList.remove('sync-dock-visible');
                 mapHost.style.bottom = '';
@@ -4401,6 +4423,45 @@
         }
 
         map.on('moveend zoomend', function() { if (isTerrainMode()) updateTerrainGrid(); });
+
+        /*
+         * "Install as app" (owner 2026-12-12, as in his BG Drone Zones): the page can be installed (manifest.webmanifest +
+         * assets/ icons, no service worker: nothing is kept offline, every start loads the current version). Chrome / Edge
+         * say when they can install it (beforeinstallprompt): only then the button shows, and a click opens the browser's
+         * own install dialog; once installed it goes. iPhone / iPad and Safari on a Mac have no such event: the button
+         * always shows and a click shows how. The built-in browser of the Facebook / Messenger / Instagram apps cannot
+         * install: the button says to open the page in Chrome or Safari. Already open as the app: no button.
+         */
+        const INSTALL_HINTS = {
+            inApp: 'It can\'t be installed from here: open this page in Chrome or Safari from the ⋮ or … menu at the top right.',
+            ios: 'On iPhone and iPad: the browser\'s "Share" button → "Add to Home Screen".',
+            mac: 'On a Mac in Safari: the "File" menu → "Add to Dock".'
+        };
+        function installHintFor(ua, platform, touchPoints) {
+            if (/FBAN|FBAV|FB_IAB|Instagram/.test(ua)) return 'inApp';
+            if (/iPad|iPhone|iPod/.test(ua) || (platform === 'MacIntel' && touchPoints > 1)) {   // an iPad asks for the Mac page
+                return /Safari\//.test(ua) ? 'ios' : 'inApp';   // Safari, Chrome, Edge, Firefox say "Safari/"; other apps' built-in browsers do not
+            }
+            if (/Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS/.test(ua) &&
+                /Version\/(1[7-9]|[2-9]\d)\./.test(ua)) return 'mac';   // "Add to Dock" came with Safari 17
+            return null;
+        }
+        (function setupInstallButton() {
+            var btn = document.getElementById('installBtn'), note = document.getElementById('installNote'), offer = null;
+            if (!btn || !note) return;
+            if ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true) return;
+            var hint = installHintFor(navigator.userAgent, navigator.platform, navigator.maxTouchPoints || 0);
+            if (hint) { note.textContent = INSTALL_HINTS[hint]; btn.style.display = ''; }
+            window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault(); offer = e; btn.style.display = ''; });
+            window.addEventListener('appinstalled', function() { offer = null; btn.style.display = 'none'; note.style.display = 'none'; });
+            btn.onclick = function() {
+                if (offer) { var p = offer; offer = null; btn.style.display = 'none'; p.prompt(); return; }   // one use per offer
+                var show = note.style.display === 'none';
+                note.style.display = show ? '' : 'none';
+                btn.setAttribute('aria-expanded', show ? 'true' : 'false');
+                if (show && note.scrollIntoView) note.scrollIntoView({ block: 'nearest' });   // the sidebar may be scrolled
+            };
+        })();
 
         /*
          * Final bootstrap sequence:

@@ -1,4 +1,9 @@
-## High-Resolution Map Generator
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme-banner-dark.png">
+    <img src="assets/readme-banner-light.png" alt="High-Resolution Map Generator" width="840">
+  </picture>
+</p>
 
 This is a web-based tool for generating and exporting 100x100 map tiles from high-resolution map providers, designed for RC pilots and hobbyists using **b14ckyy ETHOS Mapping Widget** or **Yaapu mapping widgets** on their radios. It also supports generating **Terrain** elevation data files for INAV flight controllers (**.TER**, the default) or ArduPilot (**.DAT**), from either **Mapterhorn** (default) or **NASA SRTM** elevation data. A **Custom Tile Export** delivers full-resolution 256x256 tiles as a ZIP, for use in other map software. It enables quick, straightforward operation by selection of a flying area and direct download of compatible map tiles or terrain files to your SD card or as a ZIP file for later transfer.
 
@@ -35,6 +40,7 @@ This is a web-based tool for generating and exporting 100x100 map tiles from hig
 - **Mobile Device Compatibility:** Responsive design for phones and tablets. Desktop version auto-hides left-sided panel in monitors smaller than 13".
 - **Settings Memory:** Option to remember your settings for future sessions.
 - **Restore Defaults:** Quickly reset all settings to defaults.
+- **Install as an app:** In Chrome or Edge (computer or Android), the "📱 Install as app" button at the bottom of the sidebar adds the tool to your desktop or home screen; on iPhone and iPad use Safari's "Share" → "Add to Home Screen". The app always opens the current online version — there is nothing to update.
 - **Zoom Adjustment:** Set minimum and maximum zoom levels for tile export. Range 1-20.
 - **Search Box:** Find your flying field or any location by name.
 - **Geolocation:** Center the map on your current location (browser permission required, session limited to 10 seconds for security).
