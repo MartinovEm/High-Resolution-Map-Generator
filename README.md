@@ -112,14 +112,14 @@ Generate terrain elevation files on a 1 arc-second (~30 m) grid. The files go on
 
 The elevation sources were validated against **ICESat-2** — NASA's satellite laser altimeter (~10–15 cm accurate), the reference the scientific literature uses. Sampled at the ICESat-2 bare-earth laser points over test regions in Bulgaria, the sources rank by mean absolute error:
 
-- **Mapterhorn** (default) — **~1.1 m** (shown as Re:Earth in the chart below: Re:Earth Terrain serves Mapterhorn's data)
+- **Mapterhorn** (default) — **~1.1 m**
 - **Copernicus GLO-30** — **~1.1 m** (on par with Mapterhorn; used by native tools such as the INAV Configurator, not available to this browser tool)
 - **SRTM / Mapzen** — **~2.0 m**
 - **JAXA / ALOS** (the ArduPilot terrain server's source) — **~3.0 m**
 
 So **Mapterhorn is roughly twice as accurate as SRTM** on bare ground and is the most accurate source this tool can use. Differences are small in absolute terms (1–3 m); all sources are usable for terrain-following clearance, but Mapterhorn (default) is the best available. Accuracy varies with terrain, vegetation and snow — these figures are for the tested mid-latitude regions, not a global guarantee.
 
-<img width="1920" height="720" alt="image" src="https://github.com/user-attachments/assets/f5932659-0ec2-4d29-a654-9fadaa112e1d" />
+<img width="1920" height="720" alt="Terrain elevation accuracy vs NASA ICESat-2: Copernicus GLO-30 1.07 m, Mapterhorn 1.13 m, SRTM 2.01 m, JAXA ALOS 3.06 m" src="assets/terrain-accuracy.png" />
 
 
 ---
