@@ -217,6 +217,7 @@
             <div class="label">Output Target Widget</div>
             <select id="targetWidget" onchange="syncMapOptions(); saveSettings();">
                 <option value="b14ckyy">b14ckyy ETHOS Mapping Widget</option>
+                <option value="omnideck">OmniDeck</option>
                 <option value="yaapu">Yaapu</option>
                 <option value="terrain">Terrain</option>
                 <option value="export">Custom Tile Export (256x256, ZIP)</option>
@@ -227,6 +228,13 @@
             <select id="yaapuSubTarget" onchange="saveSettings();">
                 <option value="FrSkyTelemetryScript">Yaapu - ETHOS</option>
                 <option value="HorusMappingWidget">Yaapu - EdgeTX</option>
+            </select>
+        </div>
+        <div id="omnideckSubTargetDiv" style="display:none;">
+            <div class="label">OmniDeck Sub-Target</div>
+            <select id="omnideckSubTarget" onchange="saveSettings();">
+                <option value="ethos">OmniDeck - ETHOS</option>
+                <option value="edgetx">OmniDeck - EdgeTX</option>
             </select>
         </div>
         <div id="providerDiv">
@@ -404,6 +412,7 @@
                 mapCenter: map.getCenter(),
                 mapZoom: map.getZoom(),
                 yaapuSubTarget: document.getElementById('yaapuSubTarget') ? document.getElementById('yaapuSubTarget').value : 'FrSkyTelemetryScript',
+                omnideckSubTarget: getOmnideckSubTarget(),
                 terrainSource: document.getElementById('terrainSource') ? document.getElementById('terrainSource').value : 'mapterhorn',
                 terrainFormat: document.getElementById('terrainFormat') ? document.getElementById('terrainFormat').value : 'ter',
                 exportFolder: document.getElementById('exportFolder').value,
@@ -445,6 +454,7 @@
             if(s.exportFormat) document.getElementById('exportFormat').value = s.exportFormat;
             syncMapOptions();
             if(s.yaapuSubTarget) { const el = document.getElementById('yaapuSubTarget'); if(el) el.value = s.yaapuSubTarget; }
+            if(s.omnideckSubTarget) { const el = document.getElementById('omnideckSubTarget'); if(el) el.value = s.omnideckSubTarget; }
             if(s.mapType) mapTypeChoice.value = s.mapType;
             if(s.projectName) projectName.value = s.projectName;
             if(s.minZoom) minZoom.value = s.minZoom;
@@ -483,6 +493,8 @@
             targetWidget.value = 'b14ckyy';
             const yaapuSubTargetRestore = document.getElementById('yaapuSubTarget');
             if (yaapuSubTargetRestore) yaapuSubTargetRestore.value = 'FrSkyTelemetryScript';
+            const omnideckSubTargetRestore = document.getElementById('omnideckSubTarget');
+            if (omnideckSubTargetRestore) omnideckSubTargetRestore.value = 'ethos';
             provider.value = 'OSM';
             const terrainSourceRestore = document.getElementById('terrainSource');
             if (terrainSourceRestore) terrainSourceRestore.value = 'mapterhorn';
@@ -786,8 +798,8 @@
             // Yaapu 256x256 tiles (upstream issue #6) are not enabled: the Yaapu widgets do not read them yet.
             // To enable, add a tile size selector for the Yaapu target and return this profile for it:
             //   if (target === 'yaapu' && yaapuTileSize === 256) return { size: 256, mime: 'image/jpeg', quality: 0.8, ext: 'jpg', label: 'JPEG' };
-            // Both b14ckyy and Yaapu widgets read 100x100 JPEG (.jpg) tiles.
-            return { size: 100, mime: 'image/jpeg', quality: (target === 'b14ckyy') ? 0.7 : 0.8, ext: 'jpg', label: 'JPEG' };
+            // The b14ckyy, OmniDeck and Yaapu widgets all read 100x100 JPEG (.jpg) tiles.
+            return { size: 100, mime: 'image/jpeg', quality: (target === 'b14ckyy' || target === 'omnideck') ? 0.7 : 0.8, ext: 'jpg', label: 'JPEG' };
         }
 
         /* Split a user-entered path into safe segments: no "..", no drive letters, no reserved characters. */
@@ -878,6 +890,8 @@
             }
             const yaapuSubTargetDiv = document.getElementById('yaapuSubTargetDiv');
             if (yaapuSubTargetDiv) yaapuSubTargetDiv.style.display = (target === 'yaapu') ? 'block' : 'none';
+            const omnideckSubTargetDiv = document.getElementById('omnideckSubTargetDiv');
+            if (omnideckSubTargetDiv) omnideckSubTargetDiv.style.display = (target === 'omnideck') ? 'block' : 'none';
 
             const maptilerKeyDiv = document.getElementById('maptilerKeyDiv');
             if (maptilerKeyDiv) maptilerKeyDiv.style.display = (provider === 'MAPTILER' && target !== 'terrain') ? 'block' : 'none';
@@ -1831,12 +1845,23 @@
             return `https://mt1.google.com/vt/lyrs=m&x=${x}&y=${y}&z=${z}`;
         }
 
+        /* OmniDeck reads the b14ckyy tile layout: under /bitmaps/ on ETHOS, under /IMAGES/ on EdgeTX. */
+        function getOmnideckSubTarget() {
+            const el = document.getElementById('omnideckSubTarget');
+            return el ? el.value : 'ethos';
+        }
+        function getEthosmapsRoot(target) {
+            return (target === 'omnideck' && getOmnideckSubTarget() === 'edgetx') ? 'IMAGES' : 'bitmaps';
+        }
+
         /* Build the output folder structure for the selected target widget format. */
         function getTilePath(target, isZipMode, provider, mapType, z, x, y, exportCfg) {
             if (target === 'export') return getExportTilePath(exportCfg, z, x, y);
             const displayZoom = z.toString();
-            if (target === 'b14ckyy') {
-                const base = isZipMode ? ["ethosmaps", "maps"] : ["bitmaps", "ethosmaps", "maps"];
+            if (target === 'b14ckyy' || target === 'omnideck') {
+                // The OmniDeck EdgeTX ZIP keeps IMAGES/ (like the Yaapu EdgeTX ZIP), so it is extracted at the card root.
+                const root = getEthosmapsRoot(target);
+                const base = (isZipMode && root !== 'IMAGES') ? ["ethosmaps", "maps"] : [root, "ethosmaps", "maps"];
                 if (provider === 'ESRI') {
                     return [...base, provider, mapType, displayZoom, `${y}`, `${x}.jpg`];
                 }
@@ -1984,14 +2009,16 @@
                 const profile = getOutputProfile(target);
                 return `Custom Tile Export (${profile.size}x${profile.size} ${profile.label})`;
             }
+            if (target === 'omnideck') return `OmniDeck / ${getOmnideckSubTarget() === 'edgetx' ? 'EdgeTX' : 'ETHOS'}`;
             return target === 'b14ckyy' ? 'b14ckyy' : `Yaapu / ${(document.getElementById('yaapuSubTarget') || {value: 'FrSkyTelemetryScript'}).value}`;
         }
         function getExamplePath(target, provider, mapType) {
             if (target === 'export') return getExportTilePath(getExportConfig(provider, mapType), '[Zoom]', '[X]', '[Y]').join('/');
-            if (target === 'b14ckyy') {
+            if (target === 'b14ckyy' || target === 'omnideck') {
+                const root = getEthosmapsRoot(target);
                 return provider === 'ESRI'
-                    ? `/bitmaps/ethosmaps/maps/${provider}/${mapType}/[Zoom]/[Y]/[X].jpg`
-                    : `/bitmaps/ethosmaps/maps/${provider}/${mapType}/[Zoom]/[X]/[Y].jpg`;
+                    ? `/${root}/ethosmaps/maps/${provider}/${mapType}/[Zoom]/[Y]/[X].jpg`
+                    : `/${root}/ethosmaps/maps/${provider}/${mapType}/[Zoom]/[X]/[Y].jpg`;
             }
             const yaapuMapName = (mapType === 'Satellite') ? 'GoogleSatelliteMap' : (mapType === 'Hybrid' ? 'GoogleHybridMap' : 'GoogleMap');
             const yaapuSubTargetEl = document.getElementById('yaapuSubTarget');
@@ -2303,6 +2330,8 @@
                 if (target === 'yaapu') {
                     const yst = document.getElementById('yaapuSubTarget');
                     targetLabel = (yst && yst.value === 'HorusMappingWidget') ? 'Yaapu-EdgeTX' : 'Yaapu-ETHOS';
+                } else if (target === 'omnideck') {
+                    targetLabel = getOmnideckSubTarget() === 'edgetx' ? 'OmniDeck-EdgeTX' : 'OmniDeck-ETHOS';
                 } else if (target === 'export') {
                     targetLabel = `Custom-${profile.size}`;
                 }
@@ -2573,6 +2602,8 @@
             if (isTerrain) {
                 const yst = document.getElementById('yaapuSubTargetDiv');
                 if (yst) yst.style.display = 'none';
+                const ost = document.getElementById('omnideckSubTargetDiv');
+                if (ost) ost.style.display = 'none';
             }
             if (isTerrain) {
                 if (currentLayer) map.removeLayer(currentLayer);
