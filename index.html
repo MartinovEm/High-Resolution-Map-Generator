@@ -282,6 +282,12 @@
             <div id="hintExport" style="font-size:10px; color:#666; margin-top:-8px; line-height:1.45; font-style:italic;">Hint: Full-resolution 256x256 tiles for other map software, always as a ZIP download (never written to the SD card). Please respect the map providers' terms of use; most restrict bulk tile downloads.</div>
         </div>
         <hr id="tileSettingsHr" style="width: 100%; box-sizing: border-box; border-color: #333; margin: 5px 0;">
+        <div id="areasDiv" style="display:none;">
+            <div class="label" id="areasTitle">Areas</div>
+            <div id="areaList"></div>
+            <button type="button" id="removeAllAreasBtn" onclick="removeAllAreas()">Remove all areas</button>
+            <div id="areasHint" style="font-size:10px; color:#888; margin-top:4px; line-height:1.45;"></div>
+        </div>
         <div id="editingArea" style="display:none;"></div>
         <div id="providerDiv">
             <div class="label">Provider</div>
@@ -333,12 +339,6 @@
         <div id="terrainAltHint" style="font-size:10px; color:#ff9800; margin:-2px 0 2px; font-style:italic; display:none;">Altitude available after generating terrain files — uses locally cached elevation data to avoid unnecessary server requests.</div>
 
         <div id="zoomLockDiv" class="toggle-container"><span class="label" style="margin:0;">🔒 Zoom Lock</span><label class="switch"><input type="checkbox" id="zoomLockToggle" onchange="toggleZoomLock()"><span class="slider"></span></label></div>
-        <div id="areasDiv" style="display:none;">
-            <div class="label" id="areasTitle">Areas</div>
-            <div id="areaList"></div>
-            <button type="button" id="removeAllAreasBtn" onclick="removeAllAreas()">Remove all areas</button>
-            <div id="areasHint" style="font-size:10px; color:#888; margin-top:4px; line-height:1.45;"></div>
-        </div>
         <div id="syncDock">
             <button id="syncBtn" onclick="startSync()" aria-label="Sync to SD Card">⚡ Sync to SD Card</button>
             <div id="status" role="status" aria-live="polite">Search or zoom to your field...</div>
@@ -881,12 +881,31 @@
         let currentLayer = osmLayer; currentLayer.addTo(map);
 
         /* Refresh provider-dependent map type options and warning text in the sidebar. */
+        /* The providers in use: those of all areas, or the one in the menu while there are none. */
+        function getUsedProviders() {
+            const fromAreas = window.areaProviders || [];
+            return [...new Set(fromAreas.length ? fromAreas : [document.getElementById('provider').value])];
+        }
+        function getYaapuNote(providers) {
+            const others = providers.filter(p => p !== 'GOOGLE');
+            if (!others.length) return '';
+            let note = `Attention: Yaapu only supports specific folders. Provider ${others.join(', ')} will be mapped to "Google" folder names.`;
+            if (others.includes('MAPTILER')) note += ' Note: for Yaapu, Street/Outdoor/Topo/Winter all share one "GoogleMap" folder — export only one of them, or they will overwrite each other (Satellite and Hybrid get their own folders).';
+            return note;
+        }
+        function updateProviderWarnings() {
+            const target = document.getElementById('targetWidget').value, providers = getUsedProviders();
+            document.getElementById('googleWarning').style.display = (providers.includes('GOOGLE') && target !== 'terrain') ? 'block' : 'none';
+            const note = target === 'yaapu' ? getYaapuNote(providers) : '';
+            const yWarning = document.getElementById('yaapuWarning');
+            yWarning.innerText = note;
+            yWarning.style.display = note ? 'block' : 'none';
+        }
+
         function syncMapOptions() {
             const provider = document.getElementById('provider').value, 
                   target = document.getElementById('targetWidget').value,
-                  typeSelect = document.getElementById('mapTypeChoice'), 
-                  gWarning = document.getElementById('googleWarning'),
-                  yWarning = document.getElementById('yaapuWarning');
+                  typeSelect = document.getElementById('mapTypeChoice');
             
             if (target === 'terrain' && preTerrainMapType === null) {
                 preTerrainMapType = typeSelect.value;
@@ -897,18 +916,7 @@
             if (provider === "MAPTILER") options += '<option value="Outdoor">Outdoor</option><option value="Topo">Topo</option><option value="Winter">Winter</option>';
             
             typeSelect.innerHTML = provider === "OSM" ? '<option value="Street" selected>Street</option>' : options;
-            gWarning.style.display = (provider === "GOOGLE" && target !== 'terrain') ? "block" : "none";
-
-            if (target === 'yaapu' && provider !== "GOOGLE") {
-                let yMsg = `Attention: Yaapu only supports specific folders. Provider ${provider} will be mapped to "Google" folder names.`;
-                if (provider === "MAPTILER") {
-                    yMsg += ` Note: for Yaapu, Street/Outdoor/Topo/Winter all share one "GoogleMap" folder — export only one of them, or they will overwrite each other (Satellite and Hybrid get their own folders).`;
-                }
-                yWarning.innerText = yMsg;
-                yWarning.style.display = "block";
-            } else {
-                yWarning.style.display = "none";
-            }
+            updateProviderWarnings();
             const yaapuSubTargetDiv = document.getElementById('yaapuSubTargetDiv');
             if (yaapuSubTargetDiv) yaapuSubTargetDiv.style.display = (target === 'yaapu') ? 'block' : 'none';
             const omnideckSubTargetDiv = document.getElementById('omnideckSubTargetDiv');
@@ -1311,6 +1319,7 @@
             const active = getActiveArea();
             const areas = getAreas();
             areas.forEach(layer => {
+                if (isTerrainMode()) { layer.unbindTooltip(); return; }
                 const spot = layer.getBounds().toBBoxString();
                 const text = areas.map((other, i) => other.getBounds().toBBoxString() === spot ? i + 1 : 0).filter(Boolean).join(', ');
                 if (!layer.getTooltip()) layer.bindTooltip(text, { permanent: true, direction: 'center', className: 'area-number' });
@@ -1319,17 +1328,35 @@
                 layer.setStyle({ weight: layer === active ? 3 : 2, fillOpacity: layer === active ? 0.15 : 0.05 });
             });
         }
+        /* Terrain has its own single rectangle. drawnItems holds whichever set belongs to the current mode; the other one waits here, off the map. */
+        let terrainShown = false, stashedAreas = [], stashedActive = null;
+        function swapAreaSets(toTerrain) {
+            if (toTerrain === terrainShown) return;
+            terrainShown = toTerrain;
+            const editHandler = drawControl._toolbars.edit && drawControl._toolbars.edit._modes.edit.handler;
+            if (editHandler && editHandler.enabled()) { editHandler.save(); editHandler.disable(); }
+            const leaving = drawnItems.getLayers().slice(), leavingActive = activeArea;
+            drawnItems.clearLayers();
+            removeSideLabels();
+            stashedAreas.forEach(layer => drawnItems.addLayer(layer));
+            activeArea = stashedActive;
+            stashedAreas = leaving;
+            stashedActive = leavingActive;
+            if (!getAreas().length) document.getElementById('status').innerText = '';
+            refreshAreaMarks();
+            renderAreaList();
+        }
         function renderAreaList() {
             const areas = getAreas(), active = getActiveArea(), terrain = isTerrainMode();
-            document.getElementById('areasDiv').style.display = areas.length ? 'block' : 'none';
+            window.areaProviders = terrain ? [] : areas.map(layer => layer.cfg.provider);
+            updateProviderWarnings();
+            document.getElementById('areasDiv').style.display = areas.length && !terrain ? 'block' : 'none';
             const heading = document.getElementById('editingArea');
             heading.style.display = areas.length && !terrain ? 'block' : 'none';
-            heading.innerText = `Editing: Area #${areas.indexOf(active) + 1}`;
+            heading.innerText = `Settings for area #${areas.indexOf(active) + 1}`;
             document.getElementById('areasTitle').innerText = `Areas (${areas.length})`;
             document.getElementById('removeAllAreasBtn').style.display = areas.length > 1 ? 'block' : 'none';
-            document.getElementById('areasHint').innerText = terrain
-                ? 'Terrain uses only the selected area.'
-                : 'Each area has its own provider, map type and zoom: click it, then use the menu. ⧉ copies an area in the same place.';
+            document.getElementById('areasHint').innerText = 'Each area has its own provider, map type and zoom: click it, then change the settings below. ⧉ copies an area in the same place.';
             const list = document.getElementById('areaList');
             list.innerHTML = '';
             areas.forEach((layer, i) => {
@@ -1338,8 +1365,7 @@
                 const name = document.createElement('span');
                 name.className = 'area-name';
                 const size = formatArea(L.GeometryUtil.geodesicArea(layer.getLatLngs()[0]));
-                name.innerText = terrain ? `#${i + 1} · ${size}`
-                    : `#${i + 1} · ${getAreaLabel(layer.cfg)}\n${size}, ${getAreaTileCount(layer).toLocaleString()} tiles`;
+                name.innerText = `#${i + 1} · ${getAreaLabel(layer.cfg)}\n${size}, ${getAreaTileCount(layer).toLocaleString()} tiles`;
                 const copy = document.createElement('button');
                 copy.type = 'button';
                 copy.innerText = '⧉';
@@ -1382,8 +1408,7 @@
         }
         function addArea(layer, cfg) {
             /* A new rectangle starts with the settings of the one that was active, which the menu is showing. */
-            const active = getActiveArea();
-            if (!cfg && isTerrainMode()) cfg = active ? Object.assign({}, active.cfg) : Object.assign(readAreaControls(), { mapType: preTerrainMapType || 'Street' });
+            if (isTerrainMode()) { drawnItems.clearLayers(); removeSideLabels(); }
             layer.cfg = cfg || readAreaControls();
             drawnItems.addLayer(layer);
             layer.on('click', () => { if (!isMeasuring) setActiveArea(layer); });
@@ -1396,7 +1421,8 @@
         function areaAtEvent(e) {
             const latlng = map.mouseEventToLatLng(e);
             const hits = getAreas().filter(layer => layer.getBounds().contains(latlng));
-            hits.sort((a, b) => L.GeometryUtil.geodesicArea(a.getLatLngs()[0]) - L.GeometryUtil.geodesicArea(b.getLatLngs()[0]));
+            const active = getActiveArea(), size = layer => L.GeometryUtil.geodesicArea(layer.getLatLngs()[0]);
+            hits.sort((a, b) => size(a) - size(b) || (b === active) - (a === active));
             return hits[0] || null;
         }
 
@@ -1416,7 +1442,7 @@
                 }
                 const areas = getAreas();
                 if (areas.length > 1) {
-                    const sum = areas.reduce((n, a) => n + getAreaTileCount(a), 0);
+                    const sum = countAreaTiles(areas);
                     html = `<span style="color:#ffeb3b">Area ${areas.indexOf(layer) + 1} of ${areas.length} selected</span><br>` + html
                         + `<br><span style="color:#87b025">All ${areas.length} areas: ${sum.toLocaleString()} tiles</span>`;
                 }
@@ -2100,11 +2126,9 @@
                 } catch (err) {
                     // Detect SD card ejection or permission loss
                     if (err && (err.name === 'NotFoundError' || err.name === 'NotAllowedError' || /permission|access|eject|unavailable|denied/i.test(err.message))) {
-                        appendLog('Critical: SD card removed or permission lost. Sync aborted.', true);
-                        document.getElementById('status').innerText = 'Sync aborted: SD card removed or permission lost.';
-                        syncAborted = true;
-                        closeSync();
-                        throw new Error('Sync aborted due to SD card removal or permission loss');
+                        const lostError = new Error('SD card removed or permission lost');
+                        lostError.name = 'NotFoundError'; /* the caller stops the queue */
+                        throw lostError;
                     }
                     lastError = err;
                     appendLog(`Write error (attempt ${attempt+1}) for ${fileName}: ${err.message}`);
@@ -2140,7 +2164,7 @@
         /* Retry transient tile download failures before declaring a tile lost.
          * Fast-fails (under 1.5s) indicate server rejection (e.g. 403 rate-limit),
          * so retries are skipped to avoid hammering the provider. */
-        async function fetchResizedTileBlobWithRetry(provider, mapType, z, x, y, canvas, ctx, profile) {
+        async function fetchResizedTileBlobWithRetry(provider, mapType, z, x, y, canvas, ctx, profile, shouldStop = () => false) {
             let lastError = null;
             for (let attempt = 0; attempt <= MAX_TILE_RETRIES; attempt++) {
                 const t0 = Date.now();
@@ -2149,9 +2173,10 @@
                 } catch (err) {
                     lastError = err;
                     const elapsed = Date.now() - t0;
-                    if (elapsed < 1500) break;
+                    if (elapsed < 1500 || shouldStop()) break;
                     if (attempt < MAX_TILE_RETRIES) {
                         await sleep(300 * (attempt + 1));
+                        if (shouldStop()) break;
                     }
                 }
             }
@@ -2176,7 +2201,7 @@
         }
 
         /* Allow the running export job to stop cleanly between tile operations. */
-        let syncRunId = 0, queueJobs = [];
+        let syncRunId = 0, queueJobs = [], queueRunning = Promise.resolve();
         function abortSync() { syncAborted = true; syncRunId++; terrainRunId++; queueJobs.forEach(job => job.stop()); closeSync(); }
 
         /* Target name and example output path shown in the confirmation and completion dialogs. */
@@ -2288,7 +2313,7 @@
             const areas = getAreas(), several = areas.length > 1;
             const { provider, mapType, minZoom, maxZoom } = layer.cfg;
             const tileCounts = areas.map(getAreaTileCount);
-            const totalTiles = tileCounts.reduce((a, b) => a + b, 0);
+            const totalTiles = countAreaTiles(areas);
             const warning = text => `<div style="font-size:12px; color:#ff9800; margin-top:10px; line-height:1.4;">⚠️ ${text}</div>`;
             let notes = '';
             if (isExport || !sdHandle) {
@@ -2299,6 +2324,9 @@
                     notes += warning(`Large download (roughly ${estSize}). All tiles are kept in memory until the ZIP is saved. If the browser runs out, use fewer areas or a lower max zoom.`);
                 }
             }
+            const providers = [...new Set(areas.map(a => a.cfg.provider))];
+            if (providers.includes('GOOGLE')) notes += warning('Google might temporarily ban IPs after bulk downloads for 24 hours.');
+            if (target === 'yaapu' && getYaapuNote(providers)) notes += warning(getYaapuNote(providers));
             const clashes = findPathClashes(areas, target);
             if (clashes.length) notes += warning(`Areas ${clashes.join('; ')} write different maps to the same files. Where they overlap, the later area replaces the earlier one.`);
             const areaRows = several
@@ -2341,6 +2369,29 @@
         }
 
         /* One queued area. skip() and stop() end its waiting at once, so a slow tile server does not hold up the queue. */
+        /* Number of different tiles in [{provider, mapType, ranges}]: a tile shared by overlapping areas counts once. */
+        function countUniqueTiles(items) {
+            const groups = {};
+            items.forEach(({ provider, mapType, ranges }) => {
+                Object.entries(ranges).forEach(([z, r]) => (groups[`${provider}/${mapType}/${z}`] ||= []).push(r));
+            });
+            return Object.values(groups).reduce((sum, rects) => {
+                const cuts = [...new Set(rects.flatMap(r => [r.xMin, r.xMax + 1]))].sort((a, b) => a - b);
+                for (let i = 0; i < cuts.length - 1; i++) {
+                    let covered = 0, end = -Infinity;
+                    rects.filter(r => r.xMin <= cuts[i] && r.xMax >= cuts[i]).sort((a, b) => a.yMin - b.yMin).forEach(r => {
+                        covered += Math.max(0, r.yMax - Math.max(r.yMin - 1, end));
+                        end = Math.max(end, r.yMax);
+                    });
+                    sum += covered * (cuts[i + 1] - cuts[i]);
+                }
+                return sum;
+            }, 0);
+        }
+        function countAreaTiles(areas) {
+            return countUniqueTiles(areas.map(layer => ({ provider: layer.cfg.provider, mapType: layer.cfg.mapType, ranges: getAreaRanges(layer) })));
+        }
+
         function getAreaRanges(layer) {
             const bounds = layer.getBounds(), ranges = {};
             for (let z = parseInt(layer.cfg.minZoom); z <= parseInt(layer.cfg.maxZoom); z++) {
@@ -2422,14 +2473,14 @@
 
         /* Download one area to the SD card, or collect its files in job.files for the ZIP. */
         async function runAreaJob(job, settings) {
-            const { run, several, target, outHandle, isZipMode, forceOverwrite, profile, cachePrefix } = settings;
+            const { run, several, target, outHandle, isZipMode, forceOverwrite, profile, cachePrefix, fetched, errorStreak } = settings;
             const { provider, mapType, exportCfg, tiles } = job;
             let total = tiles.length, processed = 0, failedCount = 0, errorCount = 0;
             const startTime = Date.now();
             /* True once this area must not be worked on any more: Cancel, a newer run, or Skip. */
             const stopped = () => syncAborted || run !== syncRunId || job.skipped;
             const pause = ms => Promise.race([sleep(ms), job.stopPromise]);
-            const fetchTile = (z, x, y, canvas, ctx) => Promise.race([fetchResizedTileBlobWithRetry(provider, mapType, z, x, y, canvas, ctx, profile), job.stopPromise]);
+            const fetchTile = (z, x, y, canvas, ctx) => fetchResizedTileBlobWithRetry(provider, mapType, z, x, y, canvas, ctx, profile, stopped);
             const logPrefix = several ? `Area ${job.number}: ` : '';
             let lastProgressUpdate = 0;
 
@@ -2457,15 +2508,16 @@
 
             pushProgress(true);
 
-            let nextTileIndex = 0, consecutiveErrors = 0;
+            let nextTileIndex = 0;
+            errorStreak[provider] ||= 0;
             const failedTiles = [];
             const workerCount = Math.max(1, Math.min(TILE_CONCURRENCY, tiles.length));
 
             const workers = Array.from({ length: workerCount }, async () => {
                 const { canvas, ctx } = createWorkerCanvas(profile.size);
                 while (!stopped()) {
-                    if (consecutiveErrors >= 5) await pause(1500);
-                    else if (consecutiveErrors >= 2) await pause(500);
+                    if (errorStreak[provider] >= 5) await pause(1500);
+                    else if (errorStreak[provider] >= 2) await pause(500);
                     if (stopped()) break;
                     const currentIndex = nextTileIndex++;
                     if (currentIndex >= tiles.length) break;
@@ -2473,12 +2525,13 @@
                     const { z, x, y } = tiles[currentIndex];
                     const tileId = `${cachePrefix}${provider}/${mapType}/${z}/${x}/${y}`;
                     try {
-                        if (!zipCache[tileId] || forceOverwrite) {
-                            const blob = await fetchTile(z, x, y, canvas, ctx);
-                            if (blob) zipCache[tileId] = blob;
+                        /* Force Overwrite loads each tile once per run, even if several areas share it. */
+                        if (!zipCache[tileId] || (forceOverwrite && !fetched.has(tileId))) {
+                            zipCache[tileId] = await fetchTile(z, x, y, canvas, ctx);
+                            fetched.add(tileId);
+                            errorStreak[provider] = 0;
                         }
                         if (stopped()) break;
-                        consecutiveErrors = 0;
 
                         const pathArr = getTilePath(target, isZipMode, provider, mapType, z, x, y, exportCfg);
                         if (outHandle) {
@@ -2491,10 +2544,11 @@
                             job.files.push([pathArr.join('/'), zipCache[tileId]]);
                         }
                     } catch (e) {
+                        if (await stopIfCardLost(e, settings)) break;
                         if (stopped()) break;
                         failedCount++;
                         errorCount++;
-                        consecutiveErrors++;
+                        errorStreak[provider]++;
                         failedTiles.push({ z, x, y });
                         appendLog(`${logPrefix}Tile failed: z${z} x${x} y${y} (${e.message})`, true);
                         if (errorCount === 10) {
@@ -2530,9 +2584,10 @@
                         const { z, x, y } = failedTiles[ci];
                         const tileId = `${cachePrefix}${provider}/${mapType}/${z}/${x}/${y}`;
                         try {
-                            const blob = await fetchTile(z, x, y, canvas, ctx);
+                            zipCache[tileId] = await fetchTile(z, x, y, canvas, ctx);
+                            fetched.add(tileId);
+                            errorStreak[provider] = 0;
                             if (stopped()) break;
-                            zipCache[tileId] = blob;
                             const pathArr = getTilePath(target, isZipMode, provider, mapType, z, x, y, exportCfg);
                             if (outHandle) {
                                 let currentDir = outHandle;
@@ -2547,7 +2602,9 @@
                             failedCount--;
                             appendLog(`✅ Recovered: z${z} x${x} y${y}`, false);
                         } catch (e) {
+                            if (await stopIfCardLost(e, settings)) break;
                             if (stopped()) break;
+                            errorStreak[provider]++;
                             appendLog(`❌ ${logPrefix}Retry failed: z${z} x${x} y${y}`, true);
                         }
                         document.getElementById('downloadStatus').innerText = `Retrying: ${ci + 1} / ${retryCount} (recovered: ${retryRecovered})`;
@@ -2563,13 +2620,26 @@
             job.failed = failedCount;
         }
 
-        /* Forget this area's tiles unless a later area needs them too, so a long queue does not fill up the memory. */
-        function releaseCachedTiles(job, jobs, settings) {
-            const later = jobs.slice(jobs.indexOf(job) + 1).filter(j => !j.skipped && j.provider === job.provider && j.mapType === job.mapType);
-            job.tiles.forEach(({ z, x, y }) => {
-                const needed = later.some(j => { const r = j.ranges[z]; return r && x >= r.xMin && x <= r.xMax && y >= r.yMin && y <= r.yMax; });
-                if (!needed) delete zipCache[`${settings.cachePrefix}${job.provider}/${job.mapType}/${z}/${x}/${y}`];
-            });
+        async function isCardReachable(handle) {
+            try { await handle.values().next(); return true; } catch (e) { return false; }
+        }
+
+        /* Stop the whole queue once the SD card is gone. */
+        function stopForLostCard() {
+            appendLog('Critical: SD card removed or permission lost. Sync aborted.', true);
+            document.getElementById('status').innerText = 'Sync aborted: SD card removed or permission lost.';
+            resetSDButton();
+            abortSync();
+            alert('The SD card was removed or access to it was lost. The queue has been stopped.');
+        }
+
+        /* A failed tile may mean a lost card, at the folder step as much as at the file step. */
+        async function stopIfCardLost(error, settings) {
+            const { outHandle, run } = settings;
+            if (!outHandle) return false;
+            const lost = error.name === 'NotFoundError' || error.name === 'NotAllowedError' || !(await isCardReachable(outHandle));
+            if (lost && run === syncRunId) stopForLostCard();
+            return lost;
         }
 
         function getZipFileName(target, profile) {
@@ -2617,6 +2687,7 @@
             queueJobs = jobs;
             const settings = {
                 run, several, target, outHandle, isZipMode, profile,
+                fetched: new Set(), errorStreak: {},
                 forceOverwrite: document.getElementById('overwriteToggle').checked,
                 /* Cached tile blobs are only reusable for the same output size and format. */
                 cachePrefix: `${profile.size}/${profile.ext}/`
@@ -2624,6 +2695,8 @@
             /* One ZIP for the whole queue. An area is added only once it is complete, so a skipped one leaves nothing behind. */
             const zip = isZipMode ? new JSZip() : null;
             if (several) { clearLog(); document.getElementById('syncInfo').innerHTML = ''; }
+            /* A cancelled run may still be waiting for its last tiles. */
+            await queueRunning;
 
             for (const job of jobs) {
                 if (run !== syncRunId) return;
@@ -2631,7 +2704,7 @@
                 if (outHandle && several) {
                     let granted = false;
                     try { granted = await outHandle.queryPermission({ mode: 'readwrite' }) === 'granted'; } catch (e) {}
-                    if (!granted) { resetSDButton(); jobs.filter(j => j.state === 'waiting').forEach(j => { j.state = 'notrun'; }); break; }
+                    if (!granted || !(await isCardReachable(outHandle))) { if (run === syncRunId) stopForLostCard(); return; }
                 }
                 job.state = 'running';
                 if (several) {
@@ -2640,8 +2713,11 @@
                 }
                 renderQueue(jobs);
                 try {
-                    await runAreaJob(job, settings);
+                    const running = runAreaJob(job, settings);
+                    queueRunning = running.catch(() => {});
+                    await running;
                     job.state = job.skipped ? 'skipped' : 'done';
+                    if (job.state === 'done' && job.failed > 0 && job.failed === job.tiles.length) { job.state = 'error'; job.note = 'all tiles failed'; }
                     if (zip && job.state === 'done' && run === syncRunId) job.files.forEach(([path, blob]) => zip.file(path, blob));
                 } catch (e) {
                     job.state = 'error';
@@ -2651,9 +2727,6 @@
                 }
                 job.files = [];
                 if (run !== syncRunId) return;
-                if (several) releaseCachedTiles(job, jobs, settings);
-                /* Full-resolution tiles are large: drop them from the in-memory cache once the ZIP is complete. */
-                else if (target === 'export' && job.failed === 0) Object.keys(zipCache).forEach(k => { if (k.startsWith(settings.cachePrefix)) delete zipCache[k]; });
             }
             if (run !== syncRunId) return;
 
@@ -2672,6 +2745,9 @@
                 }
             }
 
+            /* Full-resolution tiles are large: drop them from the in-memory cache once the ZIP is complete. */
+            if (target === 'export' && jobs.every(j => !j.failed)) Object.keys(zipCache).forEach(k => { if (k.startsWith(settings.cachePrefix)) delete zipCache[k]; });
+
             if (!several && jobs[0].failed > 0) {
                 document.getElementById('downloadStatus').innerText = `Completed with ${jobs[0].failed} failed tile(s).`;
                 await sleep(700);
@@ -2688,12 +2764,12 @@
             const { provider, mapType, minZoom, maxZoom } = jobs[0].cfg;
             const done = jobs.filter(j => j.state === 'done');
             const allGood = done.length === jobs.length && done.every(j => !j.failed);
-            const totalTiles = done.reduce((n, j) => n + j.tiles.length, 0).toLocaleString();
+            const totalTiles = countUniqueTiles(done).toLocaleString();
             const isExport = target === 'export';
             document.getElementById('modalHeader').innerText = !allGood ? 'Queue Finished' : (isExport ? 'Export Complete!' : 'Sync Complete!');
             let completeMsg = isExport ? 'Export complete! The ZIP download has started.' : 'Sync complete! All tiles exported successfully.';
             if (several) {
-                const failedTiles = done.reduce((n, j) => n + j.failed, 0);
+                const failedTiles = jobs.filter(j => j.state === 'done' || j.state === 'error').reduce((n, j) => n + j.failed, 0);
                 completeMsg = `${done.length} of ${jobs.length} areas completed.`;
                 if (failedTiles) completeMsg += ` ${failedTiles} tile(s) failed: see the log, then run again with Force Overwrite.`;
                 if (isZipMode && done.length) completeMsg += ' The ZIP download has started.';
@@ -2891,6 +2967,7 @@
 
         function updateTerrainMode() {
             const isTerrain = isTerrainMode();
+            swapAreaSets(isTerrain);
             const currentCategory = getTargetCategory();
             if (sdHandle && currentCategory !== lastTargetCategory) {
                 resetSDButton();
