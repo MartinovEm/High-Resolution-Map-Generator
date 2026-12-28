@@ -889,7 +889,6 @@
         /* Start in a safe default mode that does not depend on premium imagery providers. */
         let currentLayer = osmLayer; currentLayer.addTo(map);
 
-        /* Refresh provider-dependent map type options and warning text in the sidebar. */
         /* The providers in use: those of all areas, or the one in the menu while there are none. */
         function getUsedProviders() {
             const fromAreas = window.areaProviders || [];
@@ -911,6 +910,7 @@
             yWarning.style.display = note ? 'block' : 'none';
         }
 
+        /* Refresh provider-dependent map type options and warning text in the sidebar. */
         function syncMapOptions() {
             const provider = document.getElementById('provider').value, 
                   target = document.getElementById('targetWidget').value,
@@ -1279,7 +1279,7 @@
         };
 
         /* Update side labels, area readout, and tile estimate for the current selection box. */
-        /* Several areas can be on the map. One of them is "active": it carries the side labels and is the one Terrain mode uses. */
+        /* Several areas can be on the map. One of them is "active": it carries the side labels, and the menu shows its settings. */
         let activeArea = null;
         function getAreas() { return drawnItems.getLayers(); }
         function getActiveArea() {
@@ -2380,7 +2380,6 @@
             confirmSync();
         }
 
-        /* One queued area. skip() and stop() end its waiting at once, so a slow tile server does not hold up the queue. */
         /* Number of different tiles in [{provider, mapType, ranges}]: a tile shared by overlapping areas counts once. */
         function countUniqueTiles(items) {
             const groups = {};
@@ -2430,6 +2429,7 @@
             return clashes;
         }
 
+        /* One queued area. skip() and stop() end its pauses at once; tiles that are already loading finish first, without retries. */
         function makeAreaJob(layer, number, target) {
             const cfg = Object.assign({}, layer.cfg), ranges = getAreaRanges(layer), tiles = [];
             Object.entries(ranges).forEach(([z, r]) => {
