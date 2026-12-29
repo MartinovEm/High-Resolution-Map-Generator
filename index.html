@@ -72,8 +72,8 @@
         .label { font-size: 12px; text-transform: uppercase; color: #aaa; margin-bottom: 5px; font-weight: bold; }
         #controls select, #controls input { width: 100%; padding: 10px; font-size: 14px; border-radius: 4px; border: 1px solid #444; background: #2a2a2a; color: #fff; box-sizing: border-box; outline: none; transition: border 0.3s; }
         #controls select:focus, #controls input:focus { border-color: #87b025; }
-        /* Dark scrollbars that match the sidebar instead of the browser's light default. */
-        #controls, #logArea { scrollbar-color: #555 #1e1e1e; }
+        /* Dark scrollbars that match the sidebar instead of the browser's light default (the sync dialog's lists too). */
+        #controls, #logArea, #syncModal { scrollbar-color: #555 #1e1e1e; }
         /* Hide the MapTiler key on screen without making it a password field, which browsers would offer to save or autofill. */
         #maptilerKey { -webkit-text-security: disc; }
 
@@ -183,6 +183,8 @@
 
         #syncOverlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 10000; justify-content: center; align-items: center; }
         #syncModal { background: #1e1e1e; border: 2px solid #87b025; color: #fff; width: 90%; max-width: 420px; padding: 20px; border-radius: 8px; box-shadow: 0 0 20px rgba(135,176,37,0.3); }
+        /* A dialog taller than the window scrolls instead of being cut off (64px = padding + border + a small gap). */
+        #syncModal { max-height: calc(100vh - 64px); max-height: calc(100dvh - 64px); overflow-y: auto; }
         #syncModal h3 { margin-top: 0; color: #87b025; text-align: center; }
         .sync-info-row { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 14px; border-bottom: 1px solid #333; padding-bottom: 4px;}
         .sync-info-row span:first-child { flex-shrink: 0; margin-right: 10px; }
@@ -2337,6 +2339,13 @@
                 ? `/IMAGES/yaapu/maps/${yaapuMapName}/[Zoom]/[Y]/s_[X].jpg`
                 : `/bitmaps/yaapu/maps/${yaapuMapName}/[Zoom]/[Y]/s_[X].jpg`;
         }
+        /* Several areas: one example path per distinct path (areas with the same map, or Yaapu maps that share a folder, show one).
+           A long list scrolls, and a long path may wrap after a slash. */
+        function getExamplePathRows(target, cfgs) {
+            const paths = [...new Set(cfgs.map(cfg => getExamplePath(target, cfg.provider, cfg.mapType)))];
+            if (!paths.length) return '';
+            return `<div class="sync-info-row"><span>${paths.length > 1 ? 'Example Paths' : 'Example Path'}:</span><span style="font-size:10px; text-align:right; max-height:80px; overflow-y:auto; overflow-wrap:anywhere;">${paths.map(p => p.replace(/\//g, '/<wbr>')).join('<br>')}</span></div>`;
+        }
 
         /* Show the export confirmation dialog with a summary of the current selection. */
         function startSync() {
@@ -2441,7 +2450,8 @@
             const clashes = findPathClashes(areas, target);
             if (clashes.length) notes += warning(`Areas ${clashes.join('; ')} write different maps to the same files. Where they overlap, the later area replaces the earlier one.`);
             const areaRows = several
-                ? `<div style="max-height:160px; overflow-y:auto;">${areas.map((a, i) => `<div class="sync-info-row"><span>#${i + 1} ${getAreaLabel(a.cfg)}</span><span>${tileCounts[i].toLocaleString()}</span></div>`).join('')}</div>`
+                ? `<div style="max-height:160px; overflow-y:auto;">${areas.map((a, i) => `<div class="sync-info-row"><span>#${i + 1} ${getAreaLabel(a.cfg)}</span><span>${tileCounts[i].toLocaleString()}</span></div>`).join('')}</div>
+                ${getExamplePathRows(target, areas.map(a => a.cfg))}`
                 : `<div class="sync-info-row"><span>Zoom Range:</span><span>${minZoom} - ${maxZoom}</span></div>
                 <div class="sync-info-row"><span>Area:</span><span>${formatArea(L.GeometryUtil.geodesicArea(layer.getLatLngs()[0]))}</span></div>
                 <div class="sync-info-row"><span>Example Path:</span><span style="font-size:10px;">${getExamplePath(target, provider, mapType)}</span></div>`;
@@ -2890,7 +2900,7 @@
                 <div class="sync-info-row"><span>Target Widget:</span><span>${getTargetDisplayName(target)}</span></div>
                 <div class="sync-info-row"><span>${several ? 'Tiles in completed areas' : 'Total Tiles'}:</span><span>${totalTiles}</span></div>
                 <div class="sync-info-row"><span>Project Name:</span><span>${document.getElementById('projectName').value}</span></div>
-                ${several ? '' : `<div class="sync-info-row"><span>Zoom Range:</span><span>${minZoom} - ${maxZoom}</span></div>
+                ${several ? getExamplePathRows(target, done.map(j => j.cfg)) : `<div class="sync-info-row"><span>Zoom Range:</span><span>${minZoom} - ${maxZoom}</span></div>
                 <div class="sync-info-row"><span>Area:</span><span>${jobs[0].areaText}</span></div>
                 <div class="sync-info-row"><span>Example Path:</span><span style="font-size:10px;">${getExamplePath(target, provider, mapType)}</span></div>`}
                 <div id="summaryQueue" style="margin-top:10px; max-height:160px; overflow-y:auto;"></div>
