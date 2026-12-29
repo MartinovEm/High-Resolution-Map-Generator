@@ -171,6 +171,7 @@
         .dark-contrast-theme .ruler-line { stroke: #ffffff; }
         .dark-contrast-theme .ruler-label { border-color: #ffffff; }
         #map.ruler-on, #map.ruler-on.leaflet-grab { cursor: crosshair; }
+        #map.map-panning, #map.map-panning * { cursor: grabbing !important; }   /* middle- or right-button pan in progress */
 
         .dark-contrast-theme .side-label, .dark-contrast-theme .leaflet-control-scale-line, .dark-contrast-theme #mouse-coords, .dark-contrast-theme #zoom-display-map, .dark-contrast-theme #measure-btn-map, .dark-contrast-theme #fullscreen-btn-map, .dark-contrast-theme .leaflet-control-geocoder { border-color: #ffffff !important; }
         .dark-contrast-theme #crosshair, .dark-contrast-theme #zoom-display-map, .dark-contrast-theme #measure-btn-map, .dark-contrast-theme #fullscreen-btn-map { color: #ffffff !important; }
@@ -756,6 +757,14 @@
         rebuildZoomSelectors(20);
 
         /* Initialize the Leaflet map and keep layout-sensitive UI synchronized with map changes. */
+        /* Only the app's own code pans with the middle button (see panStart below). Leaflet 1.9.4 lets the middle button
+           start its own map and marker drags and its box zoom too (an old IE check), which panned twice and moved ruler
+           points and edit handles. Patched before the map exists, because Leaflet binds these handlers when it starts. */
+        (function () {
+            const dragDown = L.Draggable.prototype._onDown, boxDown = L.Map.BoxZoom.prototype._onMouseDown;
+            L.Draggable.prototype._onDown = function (e) { if (e.button === 1) return; return dragDown.call(this, e); };
+            L.Map.BoxZoom.prototype._onMouseDown = function (e) { if (e.button === 1) return; return boxDown.call(this, e); };
+        })();
         const map = L.map('map', {zoomControl: true, doubleClickZoom: false, scrollWheelZoom: true, tap: true}).setView([42.6977, 23.3219], 12);
         map.on('zoomend moveend resize', updateSyncDockBottomAlignment);
         
@@ -977,17 +986,90 @@
         /* Toggle all interactive zoom mechanisms together from one checkbox. */
         function toggleZoomLock() { const isLocked = document.getElementById('zoomLockToggle').checked; const toggle = isLocked ? 'disable' : 'enable'; ['scrollWheelZoom', 'doubleClickZoom', 'touchZoom', 'boxZoom', 'keyboard'].forEach(m => { if (m === 'doubleClickZoom' && isMeasuring) { ruler.dblZoomOff = !isLocked; return; } map[m][toggle](); }); if (map.zoomControl) map.zoomControl[toggle](); }
 
-        /* Middle-mouse drag emulates a pan tool on desktop. */
+        /* Middle- and right-button drags pan the map the way Leaflet's own drag does: the map pane moves on every mouse
+           move ('move'), and the work tied to 'moveend' (labels, terrain grid, saved view) runs once, when the drag ends.
+           A running pan animation is stopped first. A class shows the grab cursor, so the drawing tool's own cursor
+           (set by Leaflet.draw in the same element's style) comes back afterwards. */
         const mapContainer = document.getElementById('map');
-        let isMiddleDragging = false, lastMousePos = { x: 0, y: 0 };
-        mapContainer.addEventListener('mousedown', e => { if (e.button === 1) { isMiddleDragging = true; lastMousePos = { x: e.clientX, y: e.clientY }; mapContainer.style.cursor = 'grabbing'; e.preventDefault(); } });
-        window.addEventListener('mousemove', e => { if (isMiddleDragging) { map.panBy([lastMousePos.x - e.clientX, lastMousePos.y - e.clientY], { animate: false }); lastMousePos = { x: e.clientX, y: e.clientY }; } });
-        window.addEventListener('mouseup', e => { if (e.button === 1 && isMiddleDragging) { isMiddleDragging = false; mapContainer.style.cursor = ''; } });
+        function panStart() { map._stop(); mapContainer.classList.add('map-panning'); map.fire('movestart'); }
+        function panStep(pan, e) {
+            if (map._animatingZoom) { pan.last.x = e.clientX; pan.last.y = e.clientY; return; }   // no pan during a zoom animation: when it ends, Leaflet resets the view to its target, which would undo the pan
+            const dx = Math.round(pan.last.x - e.clientX), dy = Math.round(pan.last.y - e.clientY);
+            if (!dx && !dy) return;
+            map._rawPanBy(L.point(dx, dy));
+            pan.last.x -= dx; pan.last.y -= dy;
+            map.fire('move');
+        }
+        function panEnd() { mapContainer.classList.remove('map-panning'); map.fire('moveend'); }
 
-        /* Right-click is repurposed to cancel measure/draw actions or clear the active area box. While measuring: on a
-           point it removes that point; on the map it clears all points, and once none are left it turns the ruler off. */
+        /* Middle-mouse drag emulates a pan tool on desktop. */
+        let middlePan = null;
+        mapContainer.addEventListener('mousedown', e => { if (e.button === 1) { middlePan = { last: { x: e.clientX, y: e.clientY }, started: false }; e.preventDefault(); } });
+        window.addEventListener('mousemove', e => {
+            if (!middlePan) return;
+            if (!(e.buttons & 4)) { if (middlePan.started) panEnd(); middlePan = null; return; }   // released where no mouseup reached the page
+            if (!middlePan.started) {   // a plain middle click moves nothing; a right-button pan already running keeps the map
+                if (rightPress && rightPress.dragged && !rightPress.passive) return;
+                middlePan.started = true; panStart();
+            }
+            panStep(middlePan, e);
+        });
+        window.addEventListener('mouseup', e => { if (e.button === 1 && middlePan) { if (middlePan.started) panEnd(); middlePan = null; } });
+
+        /* Holding the right button and dragging pans the map; a short right-click keeps its actions (handleMapRightClick).
+           Browsers report a right-click at different moments (Windows: after the button is released; macOS/Linux: when it
+           is pressed), so a mouse right-click acts only once the button is released without moving: one that came early
+           waits for the release, and one that ends a drag is dropped. A touch long-press has no mouse press and acts at once. */
+        const RIGHT_DRAG_PX = 5;
+        let rightPress = null;   // the right-button press in progress: start point, last point, dragged, passive, released, early event
+        function endRightPan(p) { if (p.dragged && !p.passive) panEnd(); }
+        /* Every right press on the page, seen first (capture): one on a map control (zoom, search, draw toolbar) pans like the
+           map itself (on macOS/Linux most controls still open the browser menu at the press); one outside the map (e.g. in
+           the sidebar) never pans and never acts on the map, even when it is released over a rectangle. */
+        document.addEventListener('mousedown', e => {
+            if (e.button !== 2) return;
+            if (rightPress && !rightPress.released) endRightPan(rightPress);   // a drag whose release never reached the page
+            rightPress = { x: e.clientX, y: e.clientY, last: { x: e.clientX, y: e.clientY }, dragged: false, released: false, early: null,
+                           onMap: mapContainer.contains(e.target) };
+        }, true);
+        window.addEventListener('mousemove', e => {
+            if (!rightPress || rightPress.released) return;
+            if (!(e.buttons & 2)) { endRightPan(rightPress); rightPress = null; return; }   // released where no mouseup reached the page
+            if (!rightPress.onMap) return;
+            if (!rightPress.dragged && Math.hypot(e.clientX - rightPress.x, e.clientY - rightPress.y) < RIGHT_DRAG_PX) return;
+            if (!rightPress.dragged) {   // another pan already running (middle button, or Leaflet's own left drag): this one only stops being a click
+                rightPress.dragged = true;
+                rightPress.passive = !!(middlePan && middlePan.started) || map.dragging.moving();
+                if (!rightPress.passive) panStart();
+            }
+            if (!rightPress.passive) panStep(rightPress, e);
+        });
+        function onRightRelease(e) {
+            if (e.button !== 2 || !rightPress || rightPress.released) return;
+            const press = rightPress;
+            press.released = true;
+            endRightPan(press);
+            if (press.early) { rightPress = null; if (!press.dragged) handleMapRightClick(press.early); return; }   // macOS / Linux order
+            setTimeout(() => { if (rightPress === press) rightPress = null; }, 300);   // Windows: the right-click follows; forget the press if it never comes
+        }
+        window.addEventListener('mouseup', onRightRelease);
+        window.addEventListener('pointerup', onRightRelease);   // also over a disabled button, where Chrome sends no mouseup
+        /* A right-click that ends a drag, wherever it is released (also over the sidebar, or a disabled button that gets no
+           mouseup): no action, no browser menu. One that belongs to a press shows up while the press is not dragged yet. */
+        document.addEventListener('contextmenu', e => {
+            if (rightPress && rightPress.dragged) { if (!rightPress.released) endRightPan(rightPress); e.preventDefault(); e.stopPropagation(); rightPress = null; }
+        }, true);
         mapContainer.addEventListener('contextmenu', e => {
             e.preventDefault();
+            if (rightPress && !rightPress.onMap) { rightPress = null; return; }   // pressed outside the map and released here: not a map right-click
+            if (rightPress && !rightPress.released) { rightPress.early = e; return; }   // still pressed: act on release if it doesn't become a drag
+            if (rightPress) { const dragged = rightPress.dragged; rightPress = null; if (dragged) return; }
+            handleMapRightClick(e);
+        });
+
+        /* Right-click is repurposed to cancel measure/draw actions or clear an area box. While measuring: on a
+           point it removes that point; on the map it clears all points, and once none are left it turns the ruler off. */
+        function handleMapRightClick(e) {
             if (isMeasuring) {
                 var hit = ruler.pins.find(function(m) { var el = m.getElement(); return el && el.contains(e.target); });
                 if (hit) rulerRemove(hit);
@@ -1008,7 +1090,7 @@
             const areaHit = areaAtEvent(e);
             if (areaHit) { const wasArmed = handler.enabled(); removeArea(areaHit); if (wasArmed || !getAreas().length) rearm(); return; }
             if (handler.enabled()) handler.disable();
-        });
+        }
 
         /* Swap base layers and theme colors to match the active provider/map-type combination. */
         function switchMapLayer() {

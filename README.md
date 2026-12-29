@@ -160,7 +160,7 @@ So **Mapterhorn is roughly twice as accurate as SRTM** on bare ground and is the
 
 8. **Select Area of Interest**
 	- Draw a rectangle on the map to define the area for tile download. Draw more rectangles to queue several areas; click one (or its row under "Areas") to select it.
-	- Right-mouse click on a rectangle deletes it. A right-click outside the rectangles disengages the drawing tool. In Terrain mode, which has a single rectangle, any right-click deletes it and a second right-click disengages the drawing tool.
+	- Right-mouse click on a rectangle deletes it. A right-click outside the rectangles disengages the drawing tool. In Terrain mode, which has a single rectangle, any right-click deletes it and a second right-click disengages the drawing tool. Hold the right (or middle) mouse button and drag to move the map, even while the drawing tool is active.
 
 	<img width="1364" height="768" alt="image" src="https://github.com/user-attachments/assets/7e9fd1f6-2f49-4fc1-85fc-4c82db1c14c4" />
 
