@@ -2811,8 +2811,8 @@
                 run, several, target, outHandle, isZipMode, profile,
                 fetched: new Set(), errorStreak: {},
                 forceOverwrite: document.getElementById('overwriteToggle').checked,
-                /* Cached tile blobs are only reusable for the same output size and format. */
-                cachePrefix: `${profile.size}/${profile.ext}/`
+                /* Cached tile blobs are only reusable for the same output size, format and JPEG quality (b14ckyy 70 %, Yaapu 80 %). */
+                cachePrefix: `${profile.size}/${profile.ext}/${profile.quality || ''}/`
             };
             /* One ZIP for the whole queue. An area is added only once it is complete, so a skipped one leaves nothing behind. */
             const zip = isZipMode ? new JSZip() : null;
