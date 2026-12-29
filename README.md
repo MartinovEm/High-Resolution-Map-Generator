@@ -28,13 +28,13 @@ This is a web-based tool for generating and exporting 100x100 map tiles from hig
 ### Key Features
 
 - **Web-based, No Installation:** Download and open the HTML file in your browser.
-- **Area Selection:** Draw a rectangle on the map to select your area of interest.
-- **Editing Tools:** Edit or clear the selected area easily.
+- **Area Selection:** Draw one or more rectangles on the map to select your areas of interest. Each area has its own provider, map type and zoom range, and the areas are downloaded one after another. The ⧉ button copies an area, for a second map type of the same place. Each area can be skipped. Without a linked SD card, the completed areas are saved as a single ZIP when the queue ends; Cancel stops the queue and saves no ZIP (tiles already written to a linked SD card stay there). Terrain has its own single area.
+- **Editing Tools:** Edit or clear your areas easily.
 - **Measurement Tool:** Click "📏 Measure", then click the map to add numbered points. Every segment shows its length; once there are two or more segments, the last one also shows the total (Σ). Drag a point to move it. Right-click a point to remove it, right-click the map to clear all points, and right-click again (or press Esc) to turn the ruler off. Distances follow the area unit selected at the top left (km² or ha → km/m, mi² or acre → mi/ft).
 - **Full Screen Mode:** Expand the map for easier area selection.
 - **Mobile Device Compatibility:** Responsive design for phones and tablets. Desktop version auto-hides left-sided panel in monitors smaller than 13".
 - **Settings Memory:** Option to remember your settings for future sessions.
-- **Restore Defaults:** Quickly reset all settings to defaults.
+- **Restore Defaults:** Quickly reset the general settings to defaults. Each drawn area keeps its own provider, map type and zoom.
 - **Install as an app:** In Chrome or Edge (computer or Android), the "📱 Install as app" button at the bottom of the sidebar adds the tool to your desktop or home screen; on iPhone and iPad use Safari's "Share" → "Add to Home Screen". The app always opens the current online version — there is nothing to update.
 - **Zoom Adjustment:** Set minimum and maximum zoom levels for tile export. Range 1-20.
 - **Search Box:** Find your flying field or any location by name.
@@ -66,7 +66,7 @@ This is a web-based tool for generating and exporting 100x100 map tiles from hig
 
 ## Custom Tile Export
 
-Export the selected area as full-resolution **256x256** tiles in a folder layout of your choice, for example for other map software. Provider, map type, zoom range and area work exactly as for the widget targets, and multi-layer maps such as ESRI Hybrid are still merged into one tile. The export is always delivered as a ZIP download.
+Export your areas as full-resolution **256x256** tiles in a folder layout of your choice, for example for other map software. Each area's provider, map type and zoom range work exactly as for the widget targets, and multi-layer maps such as ESRI Hybrid are still merged into one tile. The export is always delivered as a ZIP download.
 
 | Option | Values |
 |---|---|
@@ -152,15 +152,15 @@ So **Mapterhorn is roughly twice as accurate as SRTM** on bare ground and is the
 	- For **Terrain**, use the **Provider** picker to choose the elevation source — **Mapterhorn** (default) or **Mapzen (NASA) SRTM** — and the **Output Format** picker to choose **.TER (INAV Terrain)** (default) or **.DAT (ArduPilot, 30m)**. The map is automatically set to OSM (map tiles are not exported — only elevation data).
 
 6. **Set Zoom Levels**
-	- Adjust the minimum and maximum zoom levels for the tiles exported. Range 1-20.
+	- Adjust the minimum and maximum zoom levels for the tiles exported. Range 1-20. The minimum cannot be higher than the maximum.
 	- Not applicable for Terrain — files use a fixed ~30 m grid (SRTM has real 30 m data only between 60°N and 56°S).
 
 7. **Find Your Flying Field**
 	- Use the search box to locate your field, or pan/zoom manually. Optional zoom-lock feature.
 
 8. **Select Area of Interest**
-	- Draw a rectangle on the map to define the area for tile download.
-	- Right-mouse click deletes the rectangle drawn. Second right-mouse click disengages the drawing tool.
+	- Draw a rectangle on the map to define the area for tile download. Draw more rectangles to queue several areas; click one (or its row under "Areas") to select it.
+	- Right-mouse click on a rectangle deletes it. A right-click outside the rectangles disengages the drawing tool. In Terrain mode, which has a single rectangle, any right-click deletes it and a second right-click disengages the drawing tool.
 
 	<img width="1364" height="768" alt="image" src="https://github.com/user-attachments/assets/7e9fd1f6-2f49-4fc1-85fc-4c82db1c14c4" />
 

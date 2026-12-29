@@ -193,6 +193,18 @@
         .btn-cancel { background: #444; color: #fff; }
         .btn-confirm { background: #87b025; color: #fff; }
         .overwrite-opt { margin-top: 10px; font-size: 13px; color: #aaa; display: flex; align-items: center; gap: 8px; }
+        /* Areas list and download queue */
+        .area-number { background: rgba(30, 30, 30, 0.85); border: 1px solid #ff0000; color: #fff; font-weight: bold; padding: 1px 7px; box-shadow: none; }
+        .area-number::before { display: none; }
+        .area-row { display: flex; align-items: center; gap: 8px; font-size: 12px; background: #2a2a2a; border: 1px solid #444; border-radius: 4px; padding: 4px 6px; margin-bottom: 4px; }
+        .area-row.active { border-color: #87b025; }
+        .area-row .area-name { flex: 1; cursor: pointer; text-align: left; }
+        #controls .area-row button, #controls #removeAllAreasBtn, .area-row button { margin: 0; padding: 3px 9px; font-size: 12px; font-weight: bold; background: #444; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+        #editingArea { font-size: 14px; font-weight: bold; color: #87b025; border: 1px solid #87b025; border-radius: 4px; padding: 6px; text-align: center; }
+        #areaList { max-height: 180px; overflow-y: auto; }
+        #queueList { max-height: 200px; overflow-y: auto; margin-bottom: 10px; }
+        #queueList .area-row span.area-state { color: #ffeb3b; text-align: right; }
+
         .terrain-grid-label { background: transparent !important; border: none !important; color: #fff !important; font-family: 'Consolas', monospace !important; font-size: 10px !important; white-space: nowrap !important; text-align: center !important; pointer-events: none !important; }
         .terrain-grid-label span { display: inline-block; border-radius: 3px; color: #fff; font-family: 'Consolas', monospace; white-space: nowrap; text-align: center; box-shadow: 0 0 3px rgba(0,0,0,0.4); }
     </style>
@@ -237,6 +249,46 @@
                 <option value="edgetx">OmniDeck - EdgeTX</option>
             </select>
         </div>
+        <div id="projectNameDiv"><div class="label">Project Folder Name</div><input type="text" id="projectName" value="MyLocalField" maxlength="32" aria-label="Project Folder Name" oninput="if(this.value.length>32)this.value=this.value.slice(0,32);saveSettings();const status=document.getElementById('status');if(status&&status.innerText.startsWith('Error: Please enter a Project Folder Name.'))status.innerText='';"></div>
+
+        <div id="exportOptionsDiv" style="display:none; flex-direction:column; gap:15px;">
+            <div>
+                <div class="label">Export Folder (inside ZIP)</div>
+                <input type="text" id="exportFolder" value="{provider}_{type}" maxlength="64" aria-label="Export Folder" oninput="updateExportPreview(); saveSettings();">
+            </div>
+            <div class="zoom-row">
+                <div>
+                    <div class="label">Tile Path Order</div>
+                    <select id="exportOrder" onchange="updateExportMode(); saveSettings();">
+                        <option value="zxy" selected>Z / X / Y (OSM)</option>
+                        <option value="zyx">Z / Y / X (ESRI)</option>
+                        <option value="custom">Custom pattern</option>
+                    </select>
+                </div>
+                <div>
+                    <div class="label">Image Format</div>
+                    <select id="exportFormat" onchange="updateExportPreview(); triggerUpdate(); saveSettings();">
+                        <option value="jpg" selected>JPEG 80%</option>
+                        <option value="png">PNG (lossless)</option>
+                    </select>
+                </div>
+            </div>
+            <div id="exportPatternDiv" style="display:none;">
+                <div class="label">Custom Tile Path Pattern</div>
+                <input type="text" id="exportPattern" value="{z}/{x}/{y}" maxlength="96" aria-label="Custom Tile Path Pattern" oninput="updateExportPreview(); saveSettings();">
+                <div style="font-size:10px; color:#888; margin-top:4px; line-height:1.45;">Placeholders: {z} {x} {y}, optional {provider} {type}. The file extension is added automatically.</div>
+            </div>
+            <div id="exportPathPreview" style="font-size:10px; color:#888; margin-top:-8px; line-height:1.45; word-break:break-all;"></div>
+            <div id="hintExport" style="font-size:10px; color:#666; margin-top:-8px; line-height:1.45; font-style:italic;">Hint: Full-resolution 256x256 tiles for other map software, always as a ZIP download (never written to the SD card). Please respect the map providers' terms of use; most restrict bulk tile downloads.</div>
+        </div>
+        <hr id="tileSettingsHr" style="width: 100%; box-sizing: border-box; border-color: #333; margin: 5px 0;">
+        <div id="areasDiv" style="display:none;">
+            <div class="label" id="areasTitle">Areas</div>
+            <div id="areaList"></div>
+            <button type="button" id="removeAllAreasBtn" onclick="removeAllAreas()">Remove all areas</button>
+            <div id="areasHint" style="font-size:10px; color:#888; margin-top:4px; line-height:1.45;"></div>
+        </div>
+        <div id="editingArea" style="display:none;"></div>
         <div id="providerDiv">
             <div class="label">Provider</div>
             <select id="provider" onchange="syncMapOptions(); switchMapLayer(); saveSettings();">
@@ -270,40 +322,6 @@
         </div>
         <div id="googleWarning" class="google-warning">⚠️ Warning: Google might temporarily ban IPs after bulk downloads for 24 hours.</div>
         <div id="yaapuWarning" class="yaapu-warning"></div>
-        <hr id="tileSettingsHr" style="width: 100%; box-sizing: border-box; border-color: #333; margin: 5px 0;">
-        <div id="projectNameDiv"><div class="label">Project Folder Name</div><input type="text" id="projectName" value="MyLocalField" maxlength="32" aria-label="Project Folder Name" oninput="if(this.value.length>32)this.value=this.value.slice(0,32);saveSettings();const status=document.getElementById('status');if(status&&status.innerText.startsWith('Error: Please enter a Project Folder Name.'))status.innerText='';"></div>
-        
-        <div id="exportOptionsDiv" style="display:none; flex-direction:column; gap:15px;">
-            <div>
-                <div class="label">Export Folder (inside ZIP)</div>
-                <input type="text" id="exportFolder" value="{provider}_{type}" maxlength="64" aria-label="Export Folder" oninput="updateExportPreview(); saveSettings();">
-            </div>
-            <div class="zoom-row">
-                <div>
-                    <div class="label">Tile Path Order</div>
-                    <select id="exportOrder" onchange="updateExportMode(); saveSettings();">
-                        <option value="zxy" selected>Z / X / Y (OSM)</option>
-                        <option value="zyx">Z / Y / X (ESRI)</option>
-                        <option value="custom">Custom pattern</option>
-                    </select>
-                </div>
-                <div>
-                    <div class="label">Image Format</div>
-                    <select id="exportFormat" onchange="updateExportPreview(); triggerUpdate(); saveSettings();">
-                        <option value="jpg" selected>JPEG 80%</option>
-                        <option value="png">PNG (lossless)</option>
-                    </select>
-                </div>
-            </div>
-            <div id="exportPatternDiv" style="display:none;">
-                <div class="label">Custom Tile Path Pattern</div>
-                <input type="text" id="exportPattern" value="{z}/{x}/{y}" maxlength="96" aria-label="Custom Tile Path Pattern" oninput="updateExportPreview(); saveSettings();">
-                <div style="font-size:10px; color:#888; margin-top:4px; line-height:1.45;">Placeholders: {z} {x} {y}, optional {provider} {type}. The file extension is added automatically.</div>
-            </div>
-            <div id="exportPathPreview" style="font-size:10px; color:#888; margin-top:-8px; line-height:1.45; word-break:break-all;"></div>
-            <div id="hintExport" style="font-size:10px; color:#666; margin-top:-8px; line-height:1.45; font-style:italic;">Hint: Full-resolution 256x256 tiles for other map software, always as a ZIP download (never written to the SD card). Please respect the map providers' terms of use; most restrict bulk tile downloads.</div>
-        </div>
-
         <div id="zoomRowDiv" class="zoom-row">
             <div>
                 <div class="label">Min Zoom</div>
@@ -311,7 +329,7 @@
             </div>
             <div>
                 <div class="label">Max Zoom</div>
-                <select id="maxZoom" onchange="triggerUpdate(); saveSettings();"></select>
+                <select id="maxZoom" onchange="limitMinZoom(); triggerUpdate(); saveSettings();"></select>
             </div>
         </div>
         <div id="hintMapTiles" style="font-size:10px; color:#666; margin:-2px 0 2px; font-style:italic;">Hint: Each extra zoom level ≈ 4× more tiles. Keep the area small or lower max zoom (when large area selected) to avoid long syncs and rate limits.</div>
@@ -347,6 +365,7 @@
             <div id="syncInfo"></div>
             <div id="overwriteSection" class="overwrite-opt"><input type="checkbox" id="overwriteToggle" style="width:16px; height:16px;"><label for="overwriteToggle">Force Overwrite (Update) existing tiles</label></div>
             <div id="progressSection" style="display:none;">
+                <div id="queueList"></div>
                 <div class="progress-bar-bg"><div id="progressFill"></div></div>
                 <div id="downloadStatus" style="font-size: 11px; text-align: center; color: #aaa; margin-top: -15px; margin-bottom: 10px;">Ready...</div>
                 <div class="modal-buttons"><button class="btn-cancel" onclick="abortSync()">Cancel</button></div>
@@ -459,6 +478,7 @@
             if(s.projectName) projectName.value = s.projectName;
             if(s.minZoom) minZoom.value = s.minZoom;
             if(s.maxZoom) maxZoom.value = s.maxZoom;
+            limitMinZoom();
             if(s.mapCenter) map.setView([s.mapCenter.lat, s.mapCenter.lng], s.mapZoom || 12);
             switchMapLayer();
             updateExportPreview();
@@ -475,7 +495,7 @@
             }
         }
 
-        /* Restore settings to defaults immediately. */
+        /* Restore the general settings to defaults immediately; each drawn area keeps its own provider, map type and zoom. */
         function restoreSettings() {
             localStorage.removeItem('mapGenSettings');
             const saveToggle = document.getElementById('saveSettingsToggle');
@@ -509,9 +529,13 @@
             projectName.value = 'MyLocalField';
             minZoom.value = '8';
             maxZoom.value = '14';
+            limitMinZoom();
             map.setView([42.6977, 23.3219], 12);
             switchMapLayer();
             updateExportPreview();
+            const restoredArea = getActiveArea();   // areas keep their own map settings: the menu shows the selected one's again
+            if (restoredArea && !isTerrainMode()) applyAreaCfg(restoredArea.cfg);
+            triggerUpdate();
         }
 
         /* Responsive layout helpers keep the side panel usable on smaller screens. */
@@ -721,6 +745,13 @@
             }
             minZSelect.value = Math.min(prevMin, maxZ);
             maxZSelect.value = Math.min(prevMax, maxZ);
+            limitMinZoom();
+        }
+        /* Min zoom cannot be above max zoom: those choices are greyed out, and a lower max zoom takes min zoom down with it. */
+        function limitMinZoom() {
+            const maxZ = parseInt(maxZSelect.value);
+            [...minZSelect.options].forEach(o => { o.disabled = parseInt(o.value) > maxZ; });
+            if (parseInt(minZSelect.value) > maxZ) minZSelect.value = maxZ;
         }
         rebuildZoomSelectors(20);
 
@@ -859,13 +890,32 @@
         /* Start in a safe default mode that does not depend on premium imagery providers. */
         let currentLayer = osmLayer; currentLayer.addTo(map);
 
+        /* The providers in use: those of all areas, or the one in the menu while there are none. */
+        function getUsedProviders() {
+            const fromAreas = window.areaProviders || [];
+            return [...new Set(fromAreas.length ? fromAreas : [document.getElementById('provider').value])];
+        }
+        function getYaapuNote(providers) {
+            const others = providers.filter(p => p !== 'GOOGLE');
+            if (!others.length) return '';
+            let note = `Attention: Yaapu only supports specific folders. Provider ${others.join(', ')} will be mapped to "Google" folder names.`;
+            if (others.includes('MAPTILER')) note += ' Note: for Yaapu, Street/Outdoor/Topo/Winter all share one "GoogleMap" folder — export only one of them, or they will overwrite each other (Satellite and Hybrid get their own folders).';
+            return note;
+        }
+        function updateProviderWarnings() {
+            const target = document.getElementById('targetWidget').value, providers = getUsedProviders();
+            document.getElementById('googleWarning').style.display = (providers.includes('GOOGLE') && target !== 'terrain') ? 'block' : 'none';
+            const note = target === 'yaapu' ? getYaapuNote(providers) : '';
+            const yWarning = document.getElementById('yaapuWarning');
+            yWarning.innerText = note;
+            yWarning.style.display = note ? 'block' : 'none';
+        }
+
         /* Refresh provider-dependent map type options and warning text in the sidebar. */
         function syncMapOptions() {
             const provider = document.getElementById('provider').value, 
                   target = document.getElementById('targetWidget').value,
-                  typeSelect = document.getElementById('mapTypeChoice'), 
-                  gWarning = document.getElementById('googleWarning'),
-                  yWarning = document.getElementById('yaapuWarning');
+                  typeSelect = document.getElementById('mapTypeChoice');
             
             if (target === 'terrain' && preTerrainMapType === null) {
                 preTerrainMapType = typeSelect.value;
@@ -876,18 +926,7 @@
             if (provider === "MAPTILER") options += '<option value="Outdoor">Outdoor</option><option value="Topo">Topo</option><option value="Winter">Winter</option>';
             
             typeSelect.innerHTML = provider === "OSM" ? '<option value="Street" selected>Street</option>' : options;
-            gWarning.style.display = (provider === "GOOGLE" && target !== 'terrain') ? "block" : "none";
-
-            if (target === 'yaapu' && provider !== "GOOGLE") {
-                let yMsg = `Attention: Yaapu only supports specific folders. Provider ${provider} will be mapped to "Google" folder names.`;
-                if (provider === "MAPTILER") {
-                    yMsg += ` Note: for Yaapu, Street/Outdoor/Topo/Winter all share one "GoogleMap" folder — export only one of them, or they will overwrite each other (Satellite and Hybrid get their own folders).`;
-                }
-                yWarning.innerText = yMsg;
-                yWarning.style.display = "block";
-            } else {
-                yWarning.style.display = "none";
-            }
+            updateProviderWarnings();
             const yaapuSubTargetDiv = document.getElementById('yaapuSubTargetDiv');
             if (yaapuSubTargetDiv) yaapuSubTargetDiv.style.display = (target === 'yaapu') ? 'block' : 'none';
             const omnideckSubTargetDiv = document.getElementById('omnideckSubTargetDiv');
@@ -957,8 +996,18 @@
                 return;
             }
 
-            if (drawnItems.getLayers().length > 0) { drawnItems.clearLayers(); if (labels.width) { map.removeLayer(labels.width); map.removeLayer(labels.height); labels = {width:null,height:null}; } document.getElementById('status').innerText = "Area removed."; if (isTerrainMode()) updateTerrainGrid(); drawControl._toolbars.draw._modes.rectangle.handler.enable(); return; } 
-            const handler = drawControl._toolbars.draw._modes.rectangle.handler; if (handler.enabled()) handler.disable();
+            const handler = drawControl._toolbars.draw._modes.rectangle.handler;
+            /* A right-click can come while a rectangle is half drawn (after the first click of a two-click rectangle), so
+               the armed tool is re-armed: that drops the unfinished drawing, and the next left click starts a new rectangle. */
+            const rearm = () => { handler.disable(); handler.enable(); };
+            if (isTerrainMode()) {   // Terrain keeps its single rectangle and the old rule: any right-click removes it, the next one disarms the tool
+                if (getAreas().length) { getAreas().slice().forEach(removeArea); rearm(); }
+                else if (handler.enabled()) handler.disable();
+                return;
+            }
+            const areaHit = areaAtEvent(e);
+            if (areaHit) { const wasArmed = handler.enabled(); removeArea(areaHit); if (wasArmed || !getAreas().length) rearm(); return; }
+            if (handler.enabled()) handler.disable();
         });
 
         /* Swap base layers and theme colors to match the active provider/map-type combination. */
@@ -1150,6 +1199,13 @@
         const drawnItems = new L.FeatureGroup(); map.addLayer(drawnItems);
         const drawControl = new L.Control.Draw({ draw: { rectangle: { shapeOptions: { color: '#ff0000', weight: 2, fillOpacity: 0.1 } }, polyline: false, polygon: false, circle: false, marker: false, circlemarker: false }, edit: { featureGroup: drawnItems, remove: false } });
         map.addControl(drawControl);
+        /* Leaflet.draw (1.0.4) reacts to every mouse button. Only the left one may start or finish a rectangle, so a
+           right-click (removing a rectangle) or a middle-button pan never draws one. Touch events carry no button. */
+        (function () {
+            const h = drawControl._toolbars.draw._modes.rectangle.handler, down = h._onMouseDown, up = h._onMouseUp;
+            h._onMouseDown = function (e) { if (e.originalEvent && e.originalEvent.button > 0) return; return down.call(this, e); };
+            h._onMouseUp = function (e) { if (e && e.button > 0) return; return up.call(this, e); };
+        })();
 
         /* Override Leaflet Draw's built-in area formatter so the live tooltip
            respects the user-selected unit instead of always showing hectares. */
@@ -1240,6 +1296,163 @@
         };
 
         /* Update side labels, area readout, and tile estimate for the current selection box. */
+        /* Several areas can be on the map. One of them is "active": it carries the side labels, and the menu shows its settings. */
+        let activeArea = null;
+        function getAreas() { return drawnItems.getLayers(); }
+        function getActiveArea() {
+            const areas = getAreas();
+            return areas.indexOf(activeArea) >= 0 ? activeArea : (areas[areas.length - 1] || null);
+        }
+        /* Each rectangle keeps its own provider, map type and zoom range in layer.cfg; the menu shows and edits those of the active one. */
+        const AREA_CONTROLS = { provider: 'provider', mapType: 'mapTypeChoice', minZoom: 'minZoom', maxZoom: 'maxZoom' };
+        const PROVIDER_NAMES = { OSM: 'OSM', ESRI: 'ESRI', GOOGLE: 'Google', MAPTILER: 'MapTiler' };
+        function readAreaControls() {
+            const cfg = {};
+            Object.entries(AREA_CONTROLS).forEach(([key, id]) => { cfg[key] = document.getElementById(id).value; });
+            return cfg;
+        }
+        function storeActiveCfg() {
+            const layer = getActiveArea();
+            if (layer && !isTerrainMode()) layer.cfg = readAreaControls();
+        }
+        function applyAreaCfg(cfg) {
+            document.getElementById('provider').value = cfg.provider;
+            syncMapOptions(); /* rebuilds the map type and zoom lists for this provider */
+            ['mapType', 'minZoom', 'maxZoom'].forEach(key => { document.getElementById(AREA_CONTROLS[key]).value = cfg[key]; });
+            limitMinZoom();
+            switchMapLayer();
+            updateExportPreview();
+        }
+        function getAreaLabel(cfg) {
+            return `${PROVIDER_NAMES[cfg.provider]} ${cfg.mapType} · z${cfg.minZoom}–${cfg.maxZoom}`;
+        }
+        function getAreaTileCount(layer) {
+            return calculateTiles(layer.getBounds(), parseInt(layer.cfg.minZoom), parseInt(layer.cfg.maxZoom));
+        }
+        function setActiveArea(layer) {
+            const changed = layer !== getActiveArea();
+            activeArea = layer;
+            if (changed && !isTerrainMode()) applyAreaCfg(layer.cfg);
+            triggerUpdate();
+        }
+        function copyArea(layer) {
+            const copy = L.rectangle(layer.getBounds(), Object.assign({}, layer.options));
+            addArea(copy, Object.assign({}, layer.cfg));
+            if (!isTerrainMode()) applyAreaCfg(copy.cfg);
+            triggerUpdate();
+        }
+        /* Number the rectangles 1..n in the order they were drawn and keep each number in the middle of its rectangle. */
+        function refreshAreaMarks() {
+            const active = getActiveArea();
+            const areas = getAreas();
+            areas.forEach(layer => {
+                if (isTerrainMode()) { layer.unbindTooltip(); return; }
+                const spot = layer.getBounds().toBBoxString();
+                const text = areas.map((other, i) => other.getBounds().toBBoxString() === spot ? i + 1 : 0).filter(Boolean).join(', ');
+                if (!layer.getTooltip()) layer.bindTooltip(text, { permanent: true, direction: 'center', className: 'area-number' });
+                else layer.setTooltipContent(text);
+                layer.getTooltip().setLatLng(layer.getBounds().getCenter());
+                layer.setStyle({ weight: layer === active ? 3 : 2, fillOpacity: layer === active ? 0.15 : 0.05 });
+            });
+        }
+        /* Terrain has its own single rectangle. drawnItems holds whichever set belongs to the current mode; the other one waits here, off the map. */
+        let terrainShown = false, stashedAreas = [], stashedActive = null;
+        function swapAreaSets(toTerrain) {
+            if (toTerrain === terrainShown) return;
+            terrainShown = toTerrain;
+            const editHandler = drawControl._toolbars.edit && drawControl._toolbars.edit._modes.edit.handler;
+            if (editHandler && editHandler.enabled()) { editHandler.save(); editHandler.disable(); }
+            const leaving = drawnItems.getLayers().slice(), leavingActive = activeArea;
+            drawnItems.clearLayers();
+            removeSideLabels();
+            stashedAreas.forEach(layer => drawnItems.addLayer(layer));
+            activeArea = stashedActive;
+            stashedAreas = leaving;
+            stashedActive = leavingActive;
+            if (!getAreas().length) document.getElementById('status').innerText = '';
+            refreshAreaMarks();
+            renderAreaList();
+        }
+        function renderAreaList() {
+            const areas = getAreas(), active = getActiveArea(), terrain = isTerrainMode();
+            window.areaProviders = terrain ? [] : areas.map(layer => layer.cfg.provider);
+            updateProviderWarnings();
+            document.getElementById('areasDiv').style.display = areas.length && !terrain ? 'block' : 'none';
+            const heading = document.getElementById('editingArea');
+            heading.style.display = areas.length && !terrain ? 'block' : 'none';
+            heading.innerText = `Settings for area #${areas.indexOf(active) + 1}`;
+            document.getElementById('areasTitle').innerText = `Areas (${areas.length})`;
+            document.getElementById('removeAllAreasBtn').style.display = areas.length > 1 ? 'block' : 'none';
+            document.getElementById('areasHint').innerText = 'Each area has its own provider, map type and zoom: click it, then change the settings below. ⧉ copies an area in the same place.';
+            const list = document.getElementById('areaList');
+            list.innerHTML = '';
+            areas.forEach((layer, i) => {
+                const row = document.createElement('div');
+                row.className = 'area-row' + (layer === active ? ' active' : '');
+                const name = document.createElement('span');
+                name.className = 'area-name';
+                const size = formatArea(L.GeometryUtil.geodesicArea(layer.getLatLngs()[0]));
+                name.innerText = `#${i + 1} · ${getAreaLabel(layer.cfg)}\n${size}, ${getAreaTileCount(layer).toLocaleString()} tiles`;
+                const copy = document.createElement('button');
+                copy.type = 'button';
+                copy.innerText = '⧉';
+                copy.title = 'Copy this area';
+                copy.setAttribute('aria-label', `Copy area ${i + 1}`);
+                copy.onclick = () => copyArea(layer);
+                name.onclick = () => setActiveArea(layer);
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.innerText = '✕';
+                remove.setAttribute('aria-label', `Remove area ${i + 1}`);
+                remove.onclick = () => removeArea(layer);
+                row.append(name, copy, remove);
+                list.appendChild(row);
+            });
+        }
+        function removeSideLabels() {
+            if (labels.width) { map.removeLayer(labels.width); map.removeLayer(labels.height); labels = { width: null, height: null }; }
+        }
+        function removeArea(layer) {
+            const wasActive = layer === getActiveArea();
+            drawnItems.removeLayer(layer);
+            const status = document.getElementById('status');
+            if (!getAreas().length) {
+                removeSideLabels();
+                status.innerText = 'Area removed.';
+                renderAreaList();
+                if (isTerrainMode()) updateTerrainGrid();
+                return;
+            }
+            if (wasActive && !isTerrainMode()) applyAreaCfg(getActiveArea().cfg);
+            triggerUpdate();
+        }
+        function removeAllAreas() {
+            drawnItems.clearLayers();
+            removeSideLabels();
+            document.getElementById('status').innerText = 'All areas removed.';
+            renderAreaList();
+            if (isTerrainMode()) updateTerrainGrid();
+        }
+        function addArea(layer, cfg) {
+            /* A new rectangle starts with the settings of the one that was active, which the menu is showing. */
+            if (isTerrainMode()) { drawnItems.clearLayers(); removeSideLabels(); }
+            layer.cfg = cfg || readAreaControls();
+            drawnItems.addLayer(layer);
+            layer.on('click', () => { if (!isMeasuring) setActiveArea(layer); });
+            activeArea = layer;
+            refreshAreaMarks();
+            updateSideLabels(layer);
+            renderAreaList();
+        }
+        /* The rectangle under a mouse event; where rectangles overlap, the smallest one. */
+        function areaAtEvent(e) {
+            const latlng = map.mouseEventToLatLng(e);
+            const hits = getAreas().filter(layer => layer.getBounds().contains(latlng));
+            const active = getActiveArea(), size = layer => L.GeometryUtil.geodesicArea(layer.getLatLngs()[0]);
+            hits.sort((a, b) => size(a) - size(b) || (b === active) - (a === active));
+            return hits[0] || null;
+        }
+
         function updateSideLabels(layer) {
             const latlngs = layer.getLatLngs()[0], bounds = layer.getBounds(), minZ = parseInt(document.getElementById('minZoom').value), maxZ = parseInt(document.getElementById('maxZoom').value), area = L.GeometryUtil.geodesicArea(latlngs), tiles = calculateTiles(bounds, minZ, maxZ);
             const wM = latlngs[0].distanceTo(latlngs[1]), hM = latlngs[1].distanceTo(latlngs[2]), wS = formatDistance(wM), hS = formatDistance(hM);
@@ -1254,13 +1467,20 @@
                 if (maxZoomTiles < 64) {
                     html += `<br><span style="color:#ff5252">⚠️ Low tile coverage at max zoom (${maxZoomTiles} tiles). Consider increasing max zoom.</span>`;
                 }
+                const areas = getAreas();
+                if (areas.length > 1) {
+                    const sum = countAreaTiles(areas);
+                    html = `<span style="color:#ffeb3b">Area ${areas.indexOf(layer) + 1} of ${areas.length} selected</span><br>` + html
+                        + `<br><span style="color:#87b025">All ${areas.length} areas: ${sum.toLocaleString()} tiles</span>`;
+                }
                 status.innerHTML = html;
                 status.style.color = '#ffeb3b';
             }
+            renderAreaList();
         }
 
         /* Refresh derived map UI whenever the area or zoom range changes. */
-        function triggerUpdate() { if(drawnItems.getLayers().length > 0) updateSideLabels(drawnItems.getLayers()[0]); if (isTerrainMode()) { updateTerrainGrid(); updateTerrainStatus(); } document.getElementById('zoom-display-map').innerText = `Zoom: ${map.getZoom()}`; }
+        function triggerUpdate() { if(drawnItems.getLayers().length > 0) { refreshAreaMarks(); updateSideLabels(getActiveArea()); } if (isTerrainMode()) { updateTerrainGrid(); updateTerrainStatus(); } document.getElementById('zoom-display-map').innerText = `Zoom: ${map.getZoom()}`; }
         map.on(L.Draw.Event.CREATED, e => {
             // Remove error message when rectangle is drawn
             const status = document.getElementById('status');
@@ -1268,12 +1488,20 @@
                 status.innerText = '';
                 status.style.color = '#ffeb3b';
             }
-            drawnItems.clearLayers();
-            drawnItems.addLayer(e.layer);
-            updateSideLabels(e.layer);
+            addArea(e.layer);
             if (isTerrainMode()) { updateTerrainGrid(); updateTerrainStatus(); }
         });
         map.on('draw:editmove draw:editresize editdrag zoomend moveend', triggerUpdate);
+        /* Editing: the labels follow the rectangle being changed; Save and Cancel both redraw everything. */
+        map.on('draw:editmove draw:editresize', e => { if (e.layer) setActiveArea(e.layer); });
+        map.on('draw:edited draw:editstop', () => setTimeout(triggerUpdate, 0));
+        /* These run after the controls' own onchange handlers. */
+        Object.values(AREA_CONTROLS).forEach(id => document.getElementById(id).addEventListener('change', () => { storeActiveCfg(); triggerUpdate(); }));
+        document.getElementById('targetWidget').addEventListener('change', () => {
+            const layer = getActiveArea();
+            if (layer && !isTerrainMode()) { applyAreaCfg(layer.cfg); saveSettings(); }
+            triggerUpdate();
+        });
         
         /* Update the Leaflet Draw tooltip to use the user's selected metric system while drawing. */
         map.on('draw:drawstop draw:editstop editmove editresize', () => {
@@ -1925,11 +2153,9 @@
                 } catch (err) {
                     // Detect SD card ejection or permission loss
                     if (err && (err.name === 'NotFoundError' || err.name === 'NotAllowedError' || /permission|access|eject|unavailable|denied/i.test(err.message))) {
-                        appendLog('Critical: SD card removed or permission lost. Sync aborted.', true);
-                        document.getElementById('status').innerText = 'Sync aborted: SD card removed or permission lost.';
-                        syncAborted = true;
-                        closeSync();
-                        throw new Error('Sync aborted due to SD card removal or permission loss');
+                        const lostError = new Error('SD card removed or permission lost');
+                        lostError.name = 'NotFoundError'; /* the caller stops the queue */
+                        throw lostError;
                     }
                     lastError = err;
                     appendLog(`Write error (attempt ${attempt+1}) for ${fileName}: ${err.message}`);
@@ -1965,7 +2191,7 @@
         /* Retry transient tile download failures before declaring a tile lost.
          * Fast-fails (under 1.5s) indicate server rejection (e.g. 403 rate-limit),
          * so retries are skipped to avoid hammering the provider. */
-        async function fetchResizedTileBlobWithRetry(provider, mapType, z, x, y, canvas, ctx, profile) {
+        async function fetchResizedTileBlobWithRetry(provider, mapType, z, x, y, canvas, ctx, profile, shouldStop = () => false) {
             let lastError = null;
             for (let attempt = 0; attempt <= MAX_TILE_RETRIES; attempt++) {
                 const t0 = Date.now();
@@ -1974,9 +2200,10 @@
                 } catch (err) {
                     lastError = err;
                     const elapsed = Date.now() - t0;
-                    if (elapsed < 1500) break;
+                    if (elapsed < 1500 || shouldStop()) break;
                     if (attempt < MAX_TILE_RETRIES) {
                         await sleep(300 * (attempt + 1));
+                        if (shouldStop()) break;
                     }
                 }
             }
@@ -2001,7 +2228,8 @@
         }
 
         /* Allow the running export job to stop cleanly between tile operations. */
-        function abortSync() { syncAborted = true; terrainRunId++; closeSync(); }
+        let syncRunId = 0, queueJobs = [], queueRunning = Promise.resolve();
+        function abortSync() { syncAborted = true; syncRunId++; terrainRunId++; queueJobs.forEach(job => job.stop()); closeSync(); }
 
         /* Target name and example output path shown in the confirmation and completion dialogs. */
         function getTargetDisplayName(target) {
@@ -2047,7 +2275,8 @@
                             mainConfirmBtn.style.display = 'block';
                         }
             if (isTerrainMode()) { startTerrainSync(); return; }
-            const layer = drawnItems.getLayers()[0];
+            storeActiveCfg();
+            const layer = getActiveArea();
             const status = document.getElementById('status');
             const projectNameInput = document.getElementById('projectName');
             // If no project folder name, show error and focus input
@@ -2071,8 +2300,10 @@
                 }
                 return;
             }
-            // If MapTiler is selected but no API key is entered, block sync and prompt for the key
-            if (document.getElementById('provider').value === 'MAPTILER' && !getMaptilerKey()) {
+            // If an area uses MapTiler but no API key is entered, block sync, select that area and prompt for the key
+            const maptilerArea = [layer, ...getAreas()].find(a => a.cfg.provider === 'MAPTILER');
+            if (maptilerArea && !getMaptilerKey()) {
+                setActiveArea(maptilerArea);
                 if (status) {
                     status.textContent = 'Error: Please enter your MapTiler API key.';
                     status.style.color = '#ff5252';
@@ -2084,7 +2315,7 @@
             // Custom tile export: block on an unusable folder name or tile path pattern
             const isExport = isExportMode();
             if (isExport) {
-                const exportCfg = getExportConfig(document.getElementById('provider').value, document.getElementById('mapTypeChoice').value);
+                const exportCfg = getAreas().map(a => getExportConfig(a.cfg.provider, a.cfg.mapType)).find(c => c.error) || { error: '' };
                 if (exportCfg.error) {
                     if (status) {
                         status.textContent = `Error: Export settings. ${exportCfg.error}`;
@@ -2107,28 +2338,37 @@
             document.getElementById('modalActions').style.display = 'flex';
             document.getElementById('mainConfirmBtn').innerText = isExport ? "Download ZIP" : "Confirm Sync";
             document.getElementById('mainConfirmBtn').onclick = handleConfirmClick;
-            const target = document.getElementById('targetWidget').value, provider = document.getElementById('provider').value, mapType = document.getElementById('mapTypeChoice').value, projectName = document.getElementById('projectName').value, bounds = layer.getBounds(), minZ = document.getElementById('minZoom').value, maxZ = document.getElementById('maxZoom').value;
-            const areaValue = formatArea(L.GeometryUtil.geodesicArea(layer.getLatLngs()[0]));
-            
-            const targetPath = getExamplePath(target, provider, mapType);
-            const targetDisplayName = getTargetDisplayName(target);
-            const totalTiles = calculateTiles(bounds, parseInt(minZ), parseInt(maxZ));
-            let exportNote = '';
-            if (isExport) {
-                const estBytes = totalTiles * EXPORT_AVG_TILE_BYTES[getOutputProfile(target).ext];
+            const target = document.getElementById('targetWidget').value, projectName = document.getElementById('projectName').value;
+            const areas = getAreas(), several = areas.length > 1;
+            const { provider, mapType, minZoom, maxZoom } = layer.cfg;
+            const tileCounts = areas.map(getAreaTileCount);
+            const totalTiles = countAreaTiles(areas);
+            const warning = text => `<div style="font-size:12px; color:#ff9800; margin-top:10px; line-height:1.4;">⚠️ ${text}</div>`;
+            let notes = '';
+            if (isExport || !sdHandle) {
+                /* The whole ZIP is held in memory until it is saved. Radio tiles are about 4 KB each. */
+                const estBytes = totalTiles * (isExport ? EXPORT_AVG_TILE_BYTES[getOutputProfile(target).ext] : 4096);
                 if (estBytes > EXPORT_ZIP_WARN_BYTES) {
                     const estSize = estBytes >= 1073741824 ? `${(estBytes / 1073741824).toFixed(1)} GB` : `${Math.round(estBytes / 1048576)} MB`;
-                    exportNote = `<div style="font-size:12px; color:#ff9800; margin-top:10px; line-height:1.4;">⚠️ Large export (roughly ${estSize}). All tiles are kept in memory until the ZIP is written. Reduce the area or the max zoom if the browser runs out of memory.</div>`;
+                    notes += warning(`Large download (roughly ${estSize}). All tiles are kept in memory until the ZIP is saved. If the browser runs out, use fewer areas or a lower max zoom.`);
                 }
             }
+            const providers = [...new Set(areas.map(a => a.cfg.provider))];
+            if (providers.includes('GOOGLE')) notes += warning('Google might temporarily ban IPs after bulk downloads for 24 hours.');
+            if (target === 'yaapu' && getYaapuNote(providers)) notes += warning(getYaapuNote(providers));
+            const clashes = findPathClashes(areas, target);
+            if (clashes.length) notes += warning(`Areas ${clashes.join('; ')} write different maps to the same files. Where they overlap, the later area replaces the earlier one.`);
+            const areaRows = several
+                ? `<div style="max-height:160px; overflow-y:auto;">${areas.map((a, i) => `<div class="sync-info-row"><span>#${i + 1} ${getAreaLabel(a.cfg)}</span><span>${tileCounts[i].toLocaleString()}</span></div>`).join('')}</div>`
+                : `<div class="sync-info-row"><span>Zoom Range:</span><span>${minZoom} - ${maxZoom}</span></div>
+                <div class="sync-info-row"><span>Area:</span><span>${formatArea(L.GeometryUtil.geodesicArea(layer.getLatLngs()[0]))}</span></div>
+                <div class="sync-info-row"><span>Example Path:</span><span style="font-size:10px;">${getExamplePath(target, provider, mapType)}</span></div>`;
             document.getElementById('syncInfo').innerHTML = `
-                <div class="sync-info-row"><span>Target Widget:</span><span>${targetDisplayName}</span></div>
+                <div class="sync-info-row"><span>Target Widget:</span><span>${getTargetDisplayName(target)}</span></div>
                 <div class="sync-info-row"><span>Total Tiles:</span><span>${totalTiles.toLocaleString()}</span></div>
                 <div class="sync-info-row"><span>Project Name:</span><span>${projectName}</span></div>
-                <div class="sync-info-row"><span>Zoom Range:</span><span>${minZ} - ${maxZ}</span></div>
-                <div class="sync-info-row"><span>Area:</span><span>${areaValue}</span></div>
-                <div class="sync-info-row"><span>Example Path:</span><span style="font-size:10px;">${targetPath}</span></div>
-                ${exportNote}
+                ${areaRows}
+                ${notes}
             `;
             document.getElementById('syncOverlay').style.display = 'flex';
         }
@@ -2157,12 +2397,303 @@
             confirmSync();
         }
 
+        /* Number of different tiles in [{provider, mapType, ranges}]: a tile shared by overlapping areas counts once. */
+        function countUniqueTiles(items) {
+            const groups = {};
+            items.forEach(({ provider, mapType, ranges }) => {
+                Object.entries(ranges).forEach(([z, r]) => (groups[`${provider}/${mapType}/${z}`] ||= []).push(r));
+            });
+            return Object.values(groups).reduce((sum, rects) => {
+                const cuts = [...new Set(rects.flatMap(r => [r.xMin, r.xMax + 1]))].sort((a, b) => a - b);
+                for (let i = 0; i < cuts.length - 1; i++) {
+                    let covered = 0, end = -Infinity;
+                    rects.filter(r => r.xMin <= cuts[i] && r.xMax >= cuts[i]).sort((a, b) => a.yMin - b.yMin).forEach(r => {
+                        covered += Math.max(0, r.yMax - Math.max(r.yMin - 1, end));
+                        end = Math.max(end, r.yMax);
+                    });
+                    sum += covered * (cuts[i + 1] - cuts[i]);
+                }
+                return sum;
+            }, 0);
+        }
+        function countAreaTiles(areas) {
+            return countUniqueTiles(areas.map(layer => ({ provider: layer.cfg.provider, mapType: layer.cfg.mapType, ranges: getAreaRanges(layer) })));
+        }
+
+        function getAreaRanges(layer) {
+            const bounds = layer.getBounds(), ranges = {};
+            for (let z = parseInt(layer.cfg.minZoom); z <= parseInt(layer.cfg.maxZoom); z++) {
+                ranges[z] = { xMin: lon2tile(bounds.getWest(), z), xMax: lon2tile(bounds.getEast(), z), yMin: lat2tile(bounds.getNorth(), z), yMax: lat2tile(bounds.getSouth(), z) };
+            }
+            return ranges;
+        }
+
+        /* Pairs of areas whose different maps would be written to the same file paths (e.g. Yaapu ignores the provider). */
+        function findPathClashes(areas, target) {
+            const clashes = [];
+            const info = areas.map(layer => ({ cfg: layer.cfg, ranges: getAreaRanges(layer), exportCfg: target === 'export' ? getExportConfig(layer.cfg.provider, layer.cfg.mapType) : null }));
+            const pathOf = (a, z, x, y) => getTilePath(target, true, a.cfg.provider, a.cfg.mapType, z, x, y, a.exportCfg).join('/');
+            info.forEach((a, i) => info.forEach((b, j) => {
+                if (j <= i || (a.cfg.provider === b.cfg.provider && a.cfg.mapType === b.cfg.mapType)) return;
+                const clash = Object.keys(a.ranges).some(z => {
+                    const p = a.ranges[z], q = b.ranges[z];
+                    if (!q) return false;
+                    const x = Math.max(p.xMin, q.xMin), y = Math.max(p.yMin, q.yMin);
+                    return x <= Math.min(p.xMax, q.xMax) && y <= Math.min(p.yMax, q.yMax) && pathOf(a, +z, x, y) === pathOf(b, +z, x, y);
+                });
+                if (clash) clashes.push(`#${i + 1} and #${j + 1}`);
+            }));
+            return clashes;
+        }
+
+        /* One queued area. skip() and stop() end its pauses at once; tiles that are already loading finish first, without retries. */
+        function makeAreaJob(layer, number, target) {
+            const cfg = Object.assign({}, layer.cfg), ranges = getAreaRanges(layer), tiles = [];
+            Object.entries(ranges).forEach(([z, r]) => {
+                for (let x = r.xMin; x <= r.xMax; x++) {
+                    for (let y = r.yMin; y <= r.yMax; y++) tiles.push({ z: +z, x, y });
+                }
+            });
+            const job = { number, tiles, ranges, cfg, provider: cfg.provider, mapType: cfg.mapType, files: [], state: 'waiting', failed: 0, note: '', skipped: false,
+                exportCfg: target === 'export' ? getExportConfig(cfg.provider, cfg.mapType) : null,
+                areaText: formatArea(L.GeometryUtil.geodesicArea(layer.getLatLngs()[0])) };
+            job.stopPromise = new Promise(resolve => { job.stop = () => resolve(null); });
+            job.skip = () => { job.skipped = true; job.stop(); };
+            return job;
+        }
+
+        function getJobStateText(job) {
+            if (job.state === 'waiting') return job.skipped ? 'Skipped' : 'Waiting';
+            if (job.state === 'running') return job.skipped ? 'Skipping…' : 'Downloading';
+            if (job.state === 'done') return job.failed ? `${job.failed} failed tile(s)` : 'Done';
+            if (job.state === 'error') return `Failed: ${job.note}`;
+            return job.state === 'skipped' ? 'Skipped' : 'Not run';
+        }
+
+        /* The queue inside the progress window (and, without the Skip buttons, the final summary). */
+        function buildQueueRows(jobs, withSkip) {
+            return jobs.map(job => {
+                const row = document.createElement('div');
+                row.className = 'area-row' + (job.state === 'running' ? ' active' : '');
+                const name = document.createElement('span');
+                name.className = 'area-name';
+                name.style.cursor = 'default';
+                name.innerText = `#${job.number} · ${getAreaLabel(job.cfg)}\n${job.tiles.length.toLocaleString()} tiles`;
+                const state = document.createElement('span');
+                state.className = 'area-state';
+                state.innerText = getJobStateText(job);
+                row.append(name, state);
+                if (withSkip && !job.skipped && (job.state === 'waiting' || job.state === 'running')) {
+                    const skip = document.createElement('button');
+                    skip.type = 'button';
+                    skip.innerText = 'Skip';
+                    skip.setAttribute('aria-label', `Skip area ${job.number}`);
+                    skip.onclick = () => { job.skip(); renderQueue(jobs); };
+                    row.append(skip);
+                }
+                return row;
+            });
+        }
+
+        function renderQueue(jobs) {
+            const list = document.getElementById('queueList');
+            list.replaceChildren(...(jobs.length > 1 ? buildQueueRows(jobs, true) : []));
+        }
+
+        /* Download one area to the SD card, or collect its files in job.files for the ZIP. */
+        async function runAreaJob(job, settings) {
+            const { run, several, target, outHandle, isZipMode, forceOverwrite, profile, cachePrefix, fetched, errorStreak } = settings;
+            const { provider, mapType, exportCfg, tiles } = job;
+            let total = tiles.length, processed = 0, failedCount = 0, errorCount = 0;
+            const startTime = Date.now();
+            /* True once this area must not be worked on any more: Cancel, a newer run, or Skip. */
+            const stopped = () => syncAborted || run !== syncRunId || job.skipped;
+            const pause = ms => Promise.race([sleep(ms), job.stopPromise]);
+            const fetchTile = (z, x, y, canvas, ctx) => fetchResizedTileBlobWithRetry(provider, mapType, z, x, y, canvas, ctx, profile, stopped);
+            const logPrefix = several ? `Area ${job.number}: ` : '';
+            let lastProgressUpdate = 0;
+
+
+            // Use requestAnimationFrame for smooth progress updates
+            let rafPending = false;
+            function pushProgress(force = false) {
+                if (stopped()) return;
+                const now = Date.now();
+                if (force) {
+                    updateSyncProgress(processed, total, startTime, failedCount);
+                    lastProgressUpdate = now;
+                    return;
+                }
+                if (!rafPending && (now - lastProgressUpdate) >= 100) {
+                    rafPending = true;
+                    window.requestAnimationFrame(() => {
+                        if (stopped()) { rafPending = false; return; }
+                        updateSyncProgress(processed, total, startTime, failedCount);
+                        lastProgressUpdate = Date.now();
+                        rafPending = false;
+                    });
+                }
+            }
+
+            pushProgress(true);
+
+            let nextTileIndex = 0;
+            errorStreak[provider] ||= 0;
+            const failedTiles = [];
+            const workerCount = Math.max(1, Math.min(TILE_CONCURRENCY, tiles.length));
+
+            const workers = Array.from({ length: workerCount }, async () => {
+                const { canvas, ctx } = createWorkerCanvas(profile.size);
+                while (!stopped()) {
+                    const currentIndex = nextTileIndex++;
+                    if (currentIndex >= tiles.length) break;
+
+                    const { z, x, y } = tiles[currentIndex];
+                    const tileId = `${cachePrefix}${provider}/${mapType}/${z}/${x}/${y}`;
+                    try {
+                        /* Force Overwrite loads each tile once per run, even if several areas share it. */
+                        if (!zipCache[tileId] || (forceOverwrite && !fetched.has(tileId))) {
+                            /* Slow down after errors, but only before a real download: tiles already loaded need no wait. */
+                            if (errorStreak[provider] >= 5) await pause(1500);
+                            else if (errorStreak[provider] >= 2) await pause(500);
+                            if (stopped()) break;
+                            zipCache[tileId] = await fetchTile(z, x, y, canvas, ctx);
+                            fetched.add(tileId);
+                            errorStreak[provider] = 0;
+                        }
+                        if (stopped()) break;
+
+                        const pathArr = getTilePath(target, isZipMode, provider, mapType, z, x, y, exportCfg);
+                        if (outHandle) {
+                            let currentDir = outHandle;
+                            for (let i = 0; i < pathArr.length - 1; i++) {
+                                currentDir = await currentDir.getDirectoryHandle(pathArr[i], { create: true });
+                            }
+                            await writeBlobWithVerification(currentDir, pathArr[pathArr.length - 1], zipCache[tileId]);
+                        } else {
+                            job.files.push([pathArr.join('/'), zipCache[tileId]]);
+                        }
+                    } catch (e) {
+                        if (await stopIfCardLost(e, settings)) break;
+                        if (stopped()) break;
+                        failedCount++;
+                        errorCount++;
+                        errorStreak[provider]++;
+                        failedTiles.push({ z, x, y });
+                        appendLog(`${logPrefix}Tile failed: z${z} x${x} y${y} (${e.message})`, true);
+                        if (errorCount === 10) {
+                            appendLog('⚠️ Too many errors — tile provider may be rate-limiting. The tool will auto-throttle to recover.', true);
+                        }
+                    } finally {
+                        processed++;
+                        pushProgress();
+                    }
+                }
+            });
+
+            await Promise.all(workers);
+            if (stopped()) return;
+            if (!several && failedCount === 0) clearLog();
+
+            /* Auto-retry failed tiles after cooldown — rate limits likely expired by now. */
+            if (failedTiles.length > 0) {
+                const retryCount = failedTiles.length;
+                appendLog(`\n🔄 Retrying ${retryCount} failed tile(s) after cooldown...`, false);
+                document.getElementById('downloadStatus').innerText = `Cooling down before retry...`;
+                await pause(3000);
+
+                let retryRecovered = 0, retryIndex = 0;
+                const retryWorkers = Array.from({ length: Math.max(1, Math.min(2, retryCount)) }, async () => {
+                    const { canvas, ctx } = createWorkerCanvas(profile.size);
+                    while (!stopped()) {
+                        const ci = retryIndex++;
+                        if (ci >= failedTiles.length) break;
+                        await pause(400);
+                        if (stopped()) break;
+
+                        const { z, x, y } = failedTiles[ci];
+                        const tileId = `${cachePrefix}${provider}/${mapType}/${z}/${x}/${y}`;
+                        try {
+                            zipCache[tileId] = await fetchTile(z, x, y, canvas, ctx);
+                            fetched.add(tileId);
+                            errorStreak[provider] = 0;
+                            if (stopped()) break;
+                            const pathArr = getTilePath(target, isZipMode, provider, mapType, z, x, y, exportCfg);
+                            if (outHandle) {
+                                let currentDir = outHandle;
+                                for (let i = 0; i < pathArr.length - 1; i++) {
+                                    currentDir = await currentDir.getDirectoryHandle(pathArr[i], { create: true });
+                                }
+                                await writeBlobWithVerification(currentDir, pathArr[pathArr.length - 1], zipCache[tileId]);
+                            } else {
+                                job.files.push([pathArr.join('/'), zipCache[tileId]]);
+                            }
+                            retryRecovered++;
+                            failedCount--;
+                            appendLog(`✅ Recovered: z${z} x${x} y${y}`, false);
+                        } catch (e) {
+                            if (await stopIfCardLost(e, settings)) break;
+                            if (stopped()) break;
+                            errorStreak[provider]++;
+                            appendLog(`❌ ${logPrefix}Retry failed: z${z} x${x} y${y}`, true);
+                        }
+                        document.getElementById('downloadStatus').innerText = `Retrying: ${ci + 1} / ${retryCount} (recovered: ${retryRecovered})`;
+                    }
+                });
+                await Promise.all(retryWorkers);
+                if (retryRecovered > 0) appendLog(`🔄 Retry recovered ${retryRecovered} of ${retryCount} tile(s).`, false);
+            }
+            if (stopped()) return;
+            if (!several && failedCount === 0) clearLog();
+
+            pushProgress(true);
+            job.failed = failedCount;
+        }
+
+        async function isCardReachable(handle) {
+            try { await handle.values().next(); return true; } catch (e) { return false; }
+        }
+
+        /* Stop the whole queue once the SD card is gone. */
+        function stopForLostCard() {
+            appendLog('Critical: SD card removed or permission lost. Sync aborted.', true);
+            document.getElementById('status').innerText = 'Sync aborted: SD card removed or permission lost.';
+            resetSDButton();
+            abortSync();
+            alert('The SD card was removed or access to it was lost. The queue has been stopped.');
+        }
+
+        /* A failed tile may mean a lost card, at the folder step as much as at the file step. */
+        async function stopIfCardLost(error, settings) {
+            const { outHandle, run } = settings;
+            if (!outHandle) return false;
+            const lost = error.name === 'NotFoundError' || error.name === 'NotAllowedError' || !(await isCardReachable(outHandle));
+            if (lost && run === syncRunId) stopForLostCard();
+            return lost;
+        }
+
+        function getZipFileName(target, profile) {
+            const projName = document.getElementById('projectName').value.trim();
+            let targetLabel = 'b14ckyy';
+            if (target === 'yaapu') {
+                const yst = document.getElementById('yaapuSubTarget');
+                targetLabel = (yst && yst.value === 'HorusMappingWidget') ? 'Yaapu-EdgeTX' : 'Yaapu-ETHOS';
+            } else if (target === 'omnideck') {
+                targetLabel = getOmnideckSubTarget() === 'edgetx' ? 'OmniDeck-EdgeTX' : 'OmniDeck-ETHOS';
+            } else if (target === 'export') {
+                targetLabel = `Custom-${profile.size}`;
+            }
+            const safeName = projName.replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'MapTiles';
+            return `${safeName}_${targetLabel}.zip`;
+        }
+
         /*
          * Execute the full export pipeline:
          * gather tiles, fetch/resize in parallel, write to SD card or ZIP, and keep UI progress updated.
          */
         async function confirmSync() {
             syncAborted = false;
+            const run = ++syncRunId;
             const target = document.getElementById('targetWidget').value;
             /* The custom tile export is always delivered as a ZIP, even while an SD card is linked. */
             const outHandle = (target === 'export') ? null : sdHandle;
@@ -2179,218 +2710,123 @@
             document.getElementById('modalActions').style.display = 'none';
             document.getElementById('overwriteSection').style.display = 'none';
             document.getElementById('progressSection').style.display = 'block';
-            
-            const provider = document.getElementById('provider').value, mapType = document.getElementById('mapTypeChoice').value, layer = drawnItems.getLayers()[0], bounds = layer.getBounds(), minZ = parseInt(document.getElementById('minZoom').value), maxZ = parseInt(document.getElementById('maxZoom').value);
-            const forceOverwrite = document.getElementById('overwriteToggle').checked, zip = isZipMode ? new JSZip() : null;
-            const profile = getOutputProfile(target), exportCfg = (target === 'export') ? getExportConfig(provider, mapType) : null;
-            /* Cached tile blobs are only reusable for the same output size and format. */
-            const cachePrefix = `${profile.size}/${profile.ext}/`;
-            const tiles = [];
-            for (let z = minZ; z <= maxZ; z++) {
-                const xMin = lon2tile(bounds.getWest(), z), xMax = lon2tile(bounds.getEast(), z), yMin = lat2tile(bounds.getNorth(), z), yMax = lat2tile(bounds.getSouth(), z);
-                for (let x = xMin; x <= xMax; x++) {
-                    for (let y = yMin; y <= yMax; y++) {
-                        tiles.push({ z, x, y });
-                    }
+
+            const profile = getOutputProfile(target);
+            const jobs = getAreas().map((layer, i) => makeAreaJob(layer, i + 1, target));
+            const several = jobs.length > 1;
+            queueJobs = jobs;
+            const settings = {
+                run, several, target, outHandle, isZipMode, profile,
+                fetched: new Set(), errorStreak: {},
+                forceOverwrite: document.getElementById('overwriteToggle').checked,
+                /* Cached tile blobs are only reusable for the same output size and format. */
+                cachePrefix: `${profile.size}/${profile.ext}/`
+            };
+            /* One ZIP for the whole queue. An area is added only once it is complete, so a skipped one leaves nothing behind. */
+            const zip = isZipMode ? new JSZip() : null;
+            if (several) { clearLog(); document.getElementById('syncInfo').innerHTML = ''; }
+            /* A cancelled run may still be waiting for its last tiles. */
+            await queueRunning;
+
+            for (const job of jobs) {
+                if (run !== syncRunId) return;
+                if (job.skipped) { job.state = 'skipped'; renderQueue(jobs); continue; }
+                if (outHandle && several) {
+                    let granted = false;
+                    try { granted = await outHandle.queryPermission({ mode: 'readwrite' }) === 'granted'; } catch (e) {}
+                    if (!granted || !(await isCardReachable(outHandle))) { if (run === syncRunId) stopForLostCard(); return; }
                 }
+                job.state = 'running';
+                if (several) {
+                    document.getElementById('modalHeader').innerText = `Area ${job.number} of ${jobs.length}`;
+                    document.getElementById('progressFill').style.width = '0%';
+                }
+                renderQueue(jobs);
+                try {
+                    const running = runAreaJob(job, settings);
+                    queueRunning = running.catch(() => {});
+                    await running;
+                    job.state = job.skipped ? 'skipped' : 'done';
+                    if (job.state === 'done' && job.failed > 0 && job.failed === job.tiles.length) { job.state = 'error'; job.note = 'all tiles failed'; }
+                    if (zip && job.state === 'done' && run === syncRunId) job.files.forEach(([path, blob]) => zip.file(path, blob));
+                } catch (e) {
+                    job.state = 'error';
+                    job.note = e.message;
+                    appendLog(`Area ${job.number} failed: ${e.message}`, true);
+                    if (!several) { alert(`Sync failed: ${e.message}`); closeSync(); return; }
+                }
+                job.files = [];
+                if (run !== syncRunId) return;
             }
+            if (run !== syncRunId) return;
 
-            let total = tiles.length, processed = 0, failedCount = 0, errorCount = 0;
-            const startTime = Date.now();
-            let lastProgressUpdate = 0;
-
-
-            // Use requestAnimationFrame for smooth progress updates
-            let rafPending = false;
-            function pushProgress(force = false) {
-                const now = Date.now();
-                if (force) {
-                    updateSyncProgress(processed, total, startTime, failedCount);
-                    lastProgressUpdate = now;
+            if (zip && jobs.some(j => j.state === 'done')) {
+                renderQueue(jobs);
+                document.getElementById('modalHeader').innerText = 'Building ZIP…';
+                try {
+                    const blob = await zip.generateAsync({ type: 'blob' });
+                    if (run !== syncRunId) return;
+                    saveAs(blob, getZipFileName(target, profile));
+                } catch (e) {
+                    appendLog(`ZIP failed: ${e.message}`, true);
+                    alert(`Could not build the ZIP: ${e.message}. Try fewer or smaller areas.`);
+                    closeSync();
                     return;
                 }
-                if (!rafPending && (now - lastProgressUpdate) >= 100) {
-                    rafPending = true;
-                    window.requestAnimationFrame(() => {
-                        updateSyncProgress(processed, total, startTime, failedCount);
-                        lastProgressUpdate = Date.now();
-                        rafPending = false;
-                    });
-                }
             }
 
-            pushProgress(true);
-
-            let nextTileIndex = 0, consecutiveErrors = 0;
-            const failedTiles = [];
-            const workerCount = Math.max(1, Math.min(TILE_CONCURRENCY, tiles.length));
-
-            const workers = Array.from({ length: workerCount }, async () => {
-                const { canvas, ctx } = createWorkerCanvas(profile.size);
-                while (!syncAborted) {
-                    if (consecutiveErrors >= 5) await sleep(1500);
-                    else if (consecutiveErrors >= 2) await sleep(500);
-                    const currentIndex = nextTileIndex++;
-                    if (currentIndex >= tiles.length) break;
-
-                    const { z, x, y } = tiles[currentIndex];
-                    const tileId = `${cachePrefix}${provider}/${mapType}/${z}/${x}/${y}`;
-                    try {
-                        if (!zipCache[tileId] || forceOverwrite) {
-                            zipCache[tileId] = await fetchResizedTileBlobWithRetry(provider, mapType, z, x, y, canvas, ctx, profile);
-                        }
-                        consecutiveErrors = 0;
-
-                        const pathArr = getTilePath(target, isZipMode, provider, mapType, z, x, y, exportCfg);
-                        if (outHandle) {
-                            let currentDir = outHandle;
-                            for (let i = 0; i < pathArr.length - 1; i++) {
-                                currentDir = await currentDir.getDirectoryHandle(pathArr[i], { create: true });
-                            }
-                            await writeBlobWithVerification(currentDir, pathArr[pathArr.length - 1], zipCache[tileId]);
-                        } else {
-                            let folderPath = zip;
-                            for (let i = 0; i < pathArr.length - 1; i++) {
-                                folderPath = folderPath.folder(pathArr[i]);
-                            }
-                            folderPath.file(pathArr[pathArr.length - 1], zipCache[tileId]);
-                        }
-                    } catch (e) {
-                        failedCount++;
-                        errorCount++;
-                        consecutiveErrors++;
-                        failedTiles.push({ z, x, y });
-                        appendLog(`Tile failed: z${z} x${x} y${y} (${e.message})`, true);
-                        if (errorCount === 10) {
-                            appendLog('⚠️ Too many errors — tile provider may be rate-limiting. The tool will auto-throttle to recover.', true);
-                        }
-                    } finally {
-                        processed++;
-                        pushProgress();
-                    }
-                }
-            });
-
-            await Promise.all(workers);
-            if (!syncAborted && failedCount === 0) clearLog();
-            if (syncAborted) return;
-
-            /* Auto-retry failed tiles after cooldown — rate limits likely expired by now. */
-            if (failedTiles.length > 0 && !syncAborted) {
-                const retryCount = failedTiles.length;
-                appendLog(`\n🔄 Retrying ${retryCount} failed tile(s) after cooldown...`, false);
-                document.getElementById('downloadStatus').innerText = `Cooling down before retry...`;
-                await sleep(3000);
-
-                let retryRecovered = 0, retryIndex = 0;
-                const retryWorkers = Array.from({ length: Math.max(1, Math.min(2, retryCount)) }, async () => {
-                    const { canvas, ctx } = createWorkerCanvas(profile.size);
-                    while (!syncAborted) {
-                        const ci = retryIndex++;
-                        if (ci >= failedTiles.length) break;
-                        await sleep(400);
-
-                        const { z, x, y } = failedTiles[ci];
-                        const tileId = `${cachePrefix}${provider}/${mapType}/${z}/${x}/${y}`;
-                        try {
-                            zipCache[tileId] = await fetchResizedTileBlobWithRetry(provider, mapType, z, x, y, canvas, ctx, profile);
-                            const pathArr = getTilePath(target, isZipMode, provider, mapType, z, x, y, exportCfg);
-                            if (outHandle) {
-                                let currentDir = outHandle;
-                                for (let i = 0; i < pathArr.length - 1; i++) {
-                                    currentDir = await currentDir.getDirectoryHandle(pathArr[i], { create: true });
-                                }
-                                await writeBlobWithVerification(currentDir, pathArr[pathArr.length - 1], zipCache[tileId]);
-                            } else {
-                                let folderPath = zip;
-                                for (let i = 0; i < pathArr.length - 1; i++) {
-                                    folderPath = folderPath.folder(pathArr[i]);
-                                }
-                                folderPath.file(pathArr[pathArr.length - 1], zipCache[tileId]);
-                            }
-                            retryRecovered++;
-                            failedCount--;
-                            appendLog(`✅ Recovered: z${z} x${x} y${y}`, false);
-                        } catch (e) {
-                            appendLog(`❌ Retry failed: z${z} x${x} y${y}`, true);
-                        }
-                        document.getElementById('downloadStatus').innerText = `Retrying: ${ci + 1} / ${retryCount} (recovered: ${retryRecovered})`;
-                    }
-                });
-                await Promise.all(retryWorkers);
-                if (retryRecovered > 0) appendLog(`🔄 Retry recovered ${retryRecovered} of ${retryCount} tile(s).`, false);
-            }
-            if (!syncAborted && failedCount === 0) clearLog();
-            if (syncAborted) return;
-
-            pushProgress(true);
-            if (zip && !syncAborted) {
-                const projName = document.getElementById('projectName').value.trim();
-                let targetLabel = 'b14ckyy';
-                if (target === 'yaapu') {
-                    const yst = document.getElementById('yaapuSubTarget');
-                    targetLabel = (yst && yst.value === 'HorusMappingWidget') ? 'Yaapu-EdgeTX' : 'Yaapu-ETHOS';
-                } else if (target === 'omnideck') {
-                    targetLabel = getOmnideckSubTarget() === 'edgetx' ? 'OmniDeck-EdgeTX' : 'OmniDeck-ETHOS';
-                } else if (target === 'export') {
-                    targetLabel = `Custom-${profile.size}`;
-                }
-                const safeName = projName.replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'MapTiles';
-                saveAs(await zip.generateAsync({type: "blob"}), `${safeName}_${targetLabel}.zip`);
-            }
             /* Full-resolution tiles are large: drop them from the in-memory cache once the ZIP is complete. */
-            if (target === 'export' && failedCount === 0) {
-                Object.keys(zipCache).forEach(k => { if (k.startsWith(cachePrefix)) delete zipCache[k]; });
+            if (target === 'export' && jobs.every(j => !j.failed)) Object.keys(zipCache).forEach(k => { if (k.startsWith(settings.cachePrefix)) delete zipCache[k]; });
+
+            if (!several && jobs[0].failed > 0) {
+                document.getElementById('downloadStatus').innerText = `Completed with ${jobs[0].failed} failed tile(s).`;
+                await sleep(700);
+                alert(`Sync finished with ${jobs[0].failed} failed tile(s). Please retry with Force Overwrite.`);
+                closeSync();
+                return;
             }
-            if (!syncAborted) {
-                if (failedCount > 0) {
-                    document.getElementById('downloadStatus').innerText = `Completed with ${failedCount} failed tile(s).`;
-                    await sleep(700);
-                    alert(`Sync finished with ${failedCount} failed tile(s). Please retry with Force Overwrite.`);
-                    closeSync();
-                } else {
-                    // Show confirmation modal with same layout as pre-sync
-                    // Gather info for summary
-                    const projectName = document.getElementById('projectName').value;
-                    const targetPath = getExamplePath(target, provider, mapType);
-                    // Try to get area and zooms from last sync
-                    let areaValue = '';
-                    let minZ = '', maxZ = '', totalTiles = '';
-                    try {
-                        const layer = drawnItems.getLayers()[0];
-                        if (layer) {
-                            areaValue = formatArea(L.GeometryUtil.geodesicArea(layer.getLatLngs()[0]));
-                            minZ = document.getElementById('minZoom').value;
-                            maxZ = document.getElementById('maxZoom').value;
-                            totalTiles = calculateTiles(layer.getBounds(), parseInt(minZ), parseInt(maxZ)).toLocaleString();
-                        }
-                    } catch (e) {}
-                    document.getElementById('modalHeader').innerText = (target === 'export') ? 'Export Complete!' : 'Sync Complete!';
-                    const confirmTargetDisplayName = getTargetDisplayName(target);
-                    const completeMsg = (target === 'export') ? 'Export complete! The ZIP download has started.' : 'Sync complete! All tiles exported successfully.';
-                    document.getElementById('syncInfo').innerHTML = `
-                        <div class="sync-info-row"><span>Target Widget:</span><span>${confirmTargetDisplayName}</span></div>
-                        <div class="sync-info-row"><span>Total Tiles:</span><span>${totalTiles}</span></div>
-                        <div class="sync-info-row"><span>Project Name:</span><span>${projectName}</span></div>
-                        <div class="sync-info-row"><span>Zoom Range:</span><span>${minZ} - ${maxZ}</span></div>
-                        <div class="sync-info-row"><span>Area:</span><span>${areaValue}</span></div>
-                        <div class="sync-info-row"><span>Example Path:</span><span style="font-size:10px;">${targetPath}</span></div>
-                        <div style='margin:18px 0 0 0; text-align:center; color:#87b025; font-size:16px; font-weight:bold;'>${completeMsg}</div>
-                    `;
-                    document.getElementById('progressSection').style.display = 'none';
-                    document.getElementById('overwriteSection').style.display = 'none';
-                    document.getElementById('modalActions').style.display = 'flex';
-                    document.getElementById('mainConfirmBtn').style.display = 'none';
-                    // Reuse the Cancel button as Close
-                    const modalActions = document.getElementById('modalActions');
-                    const cancelBtn = modalActions.querySelector('.btn-cancel');
-                    if (cancelBtn) {
-                        cancelBtn.innerText = 'Close';
-                        cancelBtn.className = 'btn-confirm';
-                        cancelBtn.onclick = closeSync;
-                        cancelBtn.style.display = 'block';
-                    }
-                }
+            showSyncSummary(jobs, settings);
+        }
+
+        /* Completion dialog with the same layout as the one before the sync. */
+        function showSyncSummary(jobs, settings) {
+            const { several, target, isZipMode } = settings;
+            const { provider, mapType, minZoom, maxZoom } = jobs[0].cfg;
+            const done = jobs.filter(j => j.state === 'done');
+            const allGood = done.length === jobs.length && done.every(j => !j.failed);
+            const totalTiles = countUniqueTiles(done).toLocaleString();
+            const isExport = target === 'export';
+            document.getElementById('modalHeader').innerText = !allGood ? 'Queue Finished' : (isExport ? 'Export Complete!' : 'Sync Complete!');
+            let completeMsg = isExport ? 'Export complete! The ZIP download has started.' : 'Sync complete! All tiles exported successfully.';
+            if (several) {
+                const failedTiles = jobs.filter(j => j.state === 'done' || j.state === 'error').reduce((n, j) => n + j.failed, 0);
+                completeMsg = `${done.length} of ${jobs.length} areas completed.`;
+                if (failedTiles) completeMsg += ` ${failedTiles} tile(s) failed: see the log, then run again with Force Overwrite.`;
+                if (isZipMode && done.length) completeMsg += ' The ZIP download has started.';
+            }
+            document.getElementById('syncInfo').innerHTML = `
+                <div class="sync-info-row"><span>Target Widget:</span><span>${getTargetDisplayName(target)}</span></div>
+                <div class="sync-info-row"><span>${several ? 'Tiles in completed areas' : 'Total Tiles'}:</span><span>${totalTiles}</span></div>
+                <div class="sync-info-row"><span>Project Name:</span><span>${document.getElementById('projectName').value}</span></div>
+                ${several ? '' : `<div class="sync-info-row"><span>Zoom Range:</span><span>${minZoom} - ${maxZoom}</span></div>
+                <div class="sync-info-row"><span>Area:</span><span>${jobs[0].areaText}</span></div>
+                <div class="sync-info-row"><span>Example Path:</span><span style="font-size:10px;">${getExamplePath(target, provider, mapType)}</span></div>`}
+                <div id="summaryQueue" style="margin-top:10px; max-height:160px; overflow-y:auto;"></div>
+                <div style='margin:18px 0 0 0; text-align:center; color:#87b025; font-size:16px; font-weight:bold;'>${completeMsg}</div>
+            `;
+            if (several) document.getElementById('summaryQueue').replaceChildren(...buildQueueRows(jobs, false));
+            document.getElementById('progressSection').style.display = 'none';
+            document.getElementById('overwriteSection').style.display = 'none';
+            const modalActions = document.getElementById('modalActions');
+            modalActions.style.display = 'flex';
+            document.getElementById('mainConfirmBtn').style.display = 'none';
+            // Reuse the Cancel button as Close
+            const cancelBtn = modalActions.querySelector('.btn-cancel');
+            if (cancelBtn) {
+                cancelBtn.innerText = 'Close';
+                cancelBtn.className = 'btn-confirm';
+                cancelBtn.onclick = closeSync;
+                cancelBtn.style.display = 'block';
             }
         }
 
@@ -2479,7 +2915,7 @@
             }
 
             // Highlight selected tile borders with solid thick lines
-            const selLayer = drawnItems.getLayers()[0];
+            const selLayer = getActiveArea();
             const selLats = new Set();
             const selLons = new Set();
             if (selLayer) {
@@ -2526,7 +2962,7 @@
 
         function updateTerrainStatus() {
             if (!isTerrainMode()) return;
-            const layer = drawnItems.getLayers()[0];
+            const layer = getActiveArea();
             const status = document.getElementById('status');
             if (!layer) {
                 status.innerHTML = '<span style="color:#ffeb3b">Draw a rectangle to select terrain area...</span>';
@@ -2561,6 +2997,7 @@
 
         function updateTerrainMode() {
             const isTerrain = isTerrainMode();
+            swapAreaSets(isTerrain);
             const currentCategory = getTargetCategory();
             if (sdHandle && currentCategory !== lastTargetCategory) {
                 resetSDButton();
@@ -2619,7 +3056,7 @@
                 switchMapLayer();
             }
             updateTerrainGrid();
-            if (drawnItems.getLayers().length > 0) updateSideLabels(drawnItems.getLayers()[0]);
+            if (drawnItems.getLayers().length > 0) updateSideLabels(getActiveArea());
             if (isTerrain) { updateTerrainStatus(); updateHgtCacheInfo(); }
             else { var ccb = document.getElementById('clearCacheBtn'); if (ccb) ccb.style.display = 'none'; }
         }
@@ -4494,7 +4931,7 @@
         }
 
         async function startTerrainSync() {
-            var layer = drawnItems.getLayers()[0];
+            var layer = getActiveArea();
             var status = document.getElementById('status');
             if (!layer) {
                 if (status) { status.textContent = 'Error: Please draw a rectangle to select terrain area.'; status.style.color = '#ff5252'; }
