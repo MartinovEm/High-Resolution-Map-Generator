@@ -195,6 +195,7 @@
         .modal-buttons button { flex: 1; padding: 12px; cursor: pointer; border-radius: 4px; font-weight: bold; border: none; }
         .btn-cancel { background: #444; color: #fff; }
         .btn-confirm { background: #87b025; color: #fff; }
+        .modal-buttons button:disabled { opacity: 0.45; cursor: not-allowed; }
         .overwrite-opt { margin-top: 10px; font-size: 13px; color: #aaa; display: flex; align-items: center; gap: 8px; }
         /* Areas list and download queue */
         .area-number { background: rgba(30, 30, 30, 0.85); border: 1px solid #ff0000; color: #fff; font-weight: bold; padding: 1px 7px; box-shadow: none; }
@@ -1390,6 +1391,13 @@
         /* Each rectangle keeps its own provider, map type and zoom range in layer.cfg; the menu shows and edits those of the active one. */
         const AREA_CONTROLS = { provider: 'provider', mapType: 'mapTypeChoice', minZoom: 'minZoom', maxZoom: 'maxZoom' };
         const PROVIDER_NAMES = { OSM: 'OSM', ESRI: 'ESRI', GOOGLE: 'Google', MAPTILER: 'MapTiler' };
+        /* Who to credit and whose terms apply, per tile provider (confirm dialog and MAP_TILES_NOTICE.txt). */
+        const PROVIDER_TERMS = {
+            OSM: { name: 'OpenStreetMap', credit: '© OpenStreetMap contributors (data: ODbL, openstreetmap.org/copyright)', terms: 'https://operations.osmfoundation.org/policies/tiles/' },
+            ESRI: { name: 'Esri', credit: '© Esri. Sources: Esri, Maxar, Earthstar Geographics', terms: 'https://www.esri.com/en-us/legal/overview' },
+            GOOGLE: { name: 'Google', credit: 'Map data © Google', terms: 'https://www.google.com/intl/en/help/terms_maps/' },
+            MAPTILER: { name: 'MapTiler', credit: '© MapTiler © OpenStreetMap contributors', terms: 'https://www.maptiler.com/terms/cloud/' }
+        };
         function readAreaControls() {
             const cfg = {};
             Object.entries(AREA_CONTROLS).forEach(([key, id]) => { cfg[key] = document.getElementById(id).value; });
@@ -2347,6 +2355,21 @@
             return `<div class="sync-info-row"><span>${paths.length > 1 ? 'Example Paths' : 'Example Path'}:</span><span style="font-size:10px; text-align:right; max-height:80px; overflow-y:auto; overflow-wrap:anywhere;">${paths.map(p => p.replace(/\//g, '/<wbr>')).join('<br>')}</span></div>`;
         }
 
+        /* Tile downloads: whose terms apply. Each time the site is opened, the first download asks the user to tick that they accept it. */
+        let tileTermsAccepted = false;
+        function hasAcceptedTileTerms() { return tileTermsAccepted; }
+        function getTileTermsNote(providers) {
+            const list = items => items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0];
+            const names = providers.map(p => PROVIDER_TERMS[p].name);
+            const links = providers.map(p => `<a href="${PROVIDER_TERMS[p].terms}" target="_blank" rel="noopener" style="color:#87b025;">${PROVIDER_TERMS[p].name}</a>`);
+            const accept = hasAcceptedTileTerms() ? '' : `<div class="overwrite-opt" style="margin-top:6px;"><input type="checkbox" id="tileTermsAccept" style="width:16px; height:16px;" onchange="onTileTermsAccept(this)"><label for="tileTermsAccept">I understand and accept this</label></div>`;
+            return `<div style="font-size:11px; color:#aaa; margin-top:10px; line-height:1.45;">ℹ️ Tiles are downloaded directly from ${list(names)} to your own device and internet connection. This website does not host, store or share any map tiles. You are responsible for following the terms of use of ${list(links)}. Use them for personal, non-commercial purposes and keep areas small.${accept}</div>`;
+        }
+        function onTileTermsAccept(box) {
+            tileTermsAccepted = box.checked;
+            document.getElementById('mainConfirmBtn').disabled = !box.checked;
+        }
+
         /* Show the export confirmation dialog with a summary of the current selection. */
         function startSync() {
                         // Always reset modal buttons to Cancel/Confirm Sync
@@ -2364,6 +2387,7 @@
                             mainConfirmBtn.className = 'btn-confirm';
                             mainConfirmBtn.onclick = handleConfirmClick;
                             mainConfirmBtn.style.display = 'block';
+                            mainConfirmBtn.disabled = false;
                         }
             if (isTerrainMode()) { startTerrainSync(); return; }
             storeActiveCfg();
@@ -2449,6 +2473,7 @@
             if (target === 'yaapu' && getYaapuNote(providers)) notes += warning(getYaapuNote(providers));
             const clashes = findPathClashes(areas, target);
             if (clashes.length) notes += warning(`Areas ${clashes.join('; ')} write different maps to the same files. Where they overlap, the later area replaces the earlier one.`);
+            notes += getTileTermsNote(providers);
             const areaRows = several
                 ? `<div style="max-height:160px; overflow-y:auto;">${areas.map((a, i) => `<div class="sync-info-row"><span>#${i + 1} ${getAreaLabel(a.cfg)}</span><span>${tileCounts[i].toLocaleString()}</span></div>`).join('')}</div>
                 ${getExamplePathRows(target, areas.map(a => a.cfg))}`
@@ -2462,11 +2487,12 @@
                 ${areaRows}
                 ${notes}
             `;
+            document.getElementById('mainConfirmBtn').disabled = !hasAcceptedTileTerms();
             document.getElementById('syncOverlay').style.display = 'flex';
         }
 
         /* Hide the sync modal without changing any other map state. */
-        function closeSync() { document.getElementById('syncOverlay').style.display = 'none'; const tib = document.getElementById('terrainImportBtn'); if (tib) tib.style.display = 'none'; }
+        function closeSync() { document.getElementById('syncOverlay').style.display = 'none'; document.getElementById('mainConfirmBtn').disabled = false; const tib = document.getElementById('terrainImportBtn'); if (tib) tib.style.display = 'none'; }
 
         /* Route the confirmation button to SD-card mode or ZIP fallback mode. */
         function handleConfirmClick() {
@@ -2779,6 +2805,19 @@
             return `${safeName}_${targetLabel}.zip`;
         }
 
+        /* Text file for the root of every tile ZIP: where the tiles came from and whose terms apply.
+           Not NOTICE.txt, so it never replaces the terrain ZIP's notice when both are unpacked onto one card. */
+        function buildTileNotice(jobs) {
+            const lines = [...new Set(jobs.map(j => {
+                const t = PROVIDER_TERMS[j.provider];
+                return `- ${t.name} ${j.mapType}: ${t.credit}. Terms: ${t.terms}`;
+            }))];
+            return ['Map tiles downloaded with High-Resolution Map Generator', 'https://martinovem.github.io/High-Resolution-Map-Generator/',
+                `Date: ${new Date().toISOString().slice(0, 10)}`, '', 'Map data in this archive:', ...lines, '',
+                'The user downloaded these tiles directly from each provider for personal,', 'non-commercial offline use, and is responsible for following each',
+                "provider's terms. This website does not host or share map tiles.", ''].join('\r\n');
+        }
+
         /*
          * Execute the full export pipeline:
          * gather tiles, fetch/resize in parallel, write to SD card or ZIP, and keep UI progress updated.
@@ -2856,6 +2895,7 @@
                 renderQueue(jobs);
                 document.getElementById('modalHeader').innerText = 'Building ZIP…';
                 try {
+                    zip.file('MAP_TILES_NOTICE.txt', buildTileNotice(jobs.filter(j => j.state === 'done')));
                     const blob = await zip.generateAsync({ type: 'blob' });
                     if (run !== syncRunId) return;
                     saveAs(blob, getZipFileName(target, profile));
@@ -5110,6 +5150,7 @@
             mainBtn.innerText = sdHandle ? '\ud83c\udf0d Generate & Sync' : '\ud83c\udf0d Generate & Download';
             mainBtn.className = 'btn-confirm';
             mainBtn.style.display = zipTooBig ? 'none' : 'block';
+            mainBtn.disabled = false;   // never left greyed out by a tile dialog opened while this one was loading
             mainBtn.onclick = async function() {
                 if (largeZip && canStreamZip && !sdHandle) {
                     var zipHandle;

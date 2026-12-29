@@ -78,7 +78,7 @@ Export your areas as full-resolution **256x256** tiles in a folder layout of you
 - Every provider is written in the selected order — ESRI's native `Z/Y/X` tile order is converted like all others.
 - Resulting path: `{Export Folder}/{Tile Path}.jpg` or `.png`, e.g. `ESRI_Hybrid/14/8580/5736.jpg`. The ZIP is named `{Project Name}_Custom-256.zip`.
 - All tiles are kept in memory until the ZIP is written. The tool warns before very large exports — reduce the area or the max zoom if the browser runs out of memory.
-- Please respect the map providers' terms of use — most of them restrict bulk downloading and storing of their tiles.
+- Please respect the map providers' terms of use — see **Terms of use and responsibility** below.
 
 ---
 
@@ -226,6 +226,14 @@ So **Mapterhorn is roughly twice as accurate as SRTM** on bare ground and is the
 - **Terrain Source Warnings & Fallback:** With **SRTM**, beyond 60°N–56°S a warning says the server only has coarse fill data there; with **Mapterhorn**, a warning is shown beyond 85° latitude (no data there). Tiles Mapterhorn does not have are open sea and count as 0 m. If neither Mapterhorn nor its mirror answers during a generation, the tool asks before switching to SRTM — it never changes the source silently.
 - **Terrain Elevation Cache:** Downloaded elevation grids are cached locally in the browser using IndexedDB (~25 MB per grid, up to ~500 MB), kept separate per source. Repeat generations for nearby or overlapping areas are fast — the data is reused without re-downloading. When the cache is full, the grids not used for the longest time make room; an area that needs more than the whole cache is not stored, and the saved grids stay. You can clear the cache from the sidebar.
 - **Terrain Live Altitude:** With **Mapterhorn**, the ground elevation under your cursor is always available: hold the mouse still for a moment (~0.3 s) and it reads the small Mapterhorn tile there (the last few tiles are kept, so nearby points need no new request). Heights below sea level show as 0 m, as in the terrain files. With **SRTM**, enable the "Live Altitude" toggle after generating terrain files; it uses the locally cached elevation data — no additional server requests are made.
+
+---
+
+## Terms of use and responsibility
+
+- Map tiles are downloaded **directly from the map provider to your own device and internet connection**. This website has no server of its own: it does not host, store or share any map tiles.
+- You are responsible for following the terms of use of the provider you choose: [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/), [Esri](https://www.esri.com/en-us/legal/overview), [Google](https://www.google.com/intl/en/help/terms_maps/), [MapTiler](https://www.maptiler.com/terms/cloud/). Most of them restrict bulk downloading and storing of their tiles.
+- Use the tool for personal, non-commercial purposes and keep areas small. Each time you open the site, the first download asks you to confirm this, and every tile ZIP includes a `MAP_TILES_NOTICE.txt` with the sources and links to their terms.
 
 ---
 
