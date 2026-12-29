@@ -495,7 +495,7 @@
             }
         }
 
-        /* Restore settings to defaults immediately. */
+        /* Restore the general settings to defaults immediately; each drawn area keeps its own provider, map type and zoom. */
         function restoreSettings() {
             localStorage.removeItem('mapGenSettings');
             const saveToggle = document.getElementById('saveSettingsToggle');
@@ -533,7 +533,8 @@
             map.setView([42.6977, 23.3219], 12);
             switchMapLayer();
             updateExportPreview();
-            storeActiveCfg();
+            const restoredArea = getActiveArea();   // areas keep their own map settings: the menu shows the selected one's again
+            if (restoredArea && !isTerrainMode()) applyAreaCfg(restoredArea.cfg);
             triggerUpdate();
         }
 
@@ -995,9 +996,18 @@
                 return;
             }
 
+            const handler = drawControl._toolbars.draw._modes.rectangle.handler;
+            /* A right-click can come while a rectangle is half drawn (after the first click of a two-click rectangle), so
+               the armed tool is re-armed: that drops the unfinished drawing, and the next left click starts a new rectangle. */
+            const rearm = () => { handler.disable(); handler.enable(); };
+            if (isTerrainMode()) {   // Terrain keeps its single rectangle and the old rule: any right-click removes it, the next one disarms the tool
+                if (getAreas().length) { getAreas().slice().forEach(removeArea); rearm(); }
+                else if (handler.enabled()) handler.disable();
+                return;
+            }
             const areaHit = areaAtEvent(e);
-            if (areaHit) { removeArea(areaHit); if (!getAreas().length) drawControl._toolbars.draw._modes.rectangle.handler.enable(); return; }
-            const handler = drawControl._toolbars.draw._modes.rectangle.handler; if (handler.enabled()) handler.disable();
+            if (areaHit) { const wasArmed = handler.enabled(); removeArea(areaHit); if (wasArmed || !getAreas().length) rearm(); return; }
+            if (handler.enabled()) handler.disable();
         });
 
         /* Swap base layers and theme colors to match the active provider/map-type combination. */
@@ -1189,6 +1199,13 @@
         const drawnItems = new L.FeatureGroup(); map.addLayer(drawnItems);
         const drawControl = new L.Control.Draw({ draw: { rectangle: { shapeOptions: { color: '#ff0000', weight: 2, fillOpacity: 0.1 } }, polyline: false, polygon: false, circle: false, marker: false, circlemarker: false }, edit: { featureGroup: drawnItems, remove: false } });
         map.addControl(drawControl);
+        /* Leaflet.draw (1.0.4) reacts to every mouse button. Only the left one may start or finish a rectangle, so a
+           right-click (removing a rectangle) or a middle-button pan never draws one. Touch events carry no button. */
+        (function () {
+            const h = drawControl._toolbars.draw._modes.rectangle.handler, down = h._onMouseDown, up = h._onMouseUp;
+            h._onMouseDown = function (e) { if (e.originalEvent && e.originalEvent.button > 0) return; return down.call(this, e); };
+            h._onMouseUp = function (e) { if (e && e.button > 0) return; return up.call(this, e); };
+        })();
 
         /* Override Leaflet Draw's built-in area formatter so the live tooltip
            respects the user-selected unit instead of always showing hectares. */

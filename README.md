@@ -34,7 +34,7 @@ This is a web-based tool for generating and exporting 100x100 map tiles from hig
 - **Full Screen Mode:** Expand the map for easier area selection.
 - **Mobile Device Compatibility:** Responsive design for phones and tablets. Desktop version auto-hides left-sided panel in monitors smaller than 13".
 - **Settings Memory:** Option to remember your settings for future sessions.
-- **Restore Defaults:** Quickly reset all settings to defaults.
+- **Restore Defaults:** Quickly reset the general settings to defaults. Each drawn area keeps its own provider, map type and zoom.
 - **Install as an app:** In Chrome or Edge (computer or Android), the "📱 Install as app" button at the bottom of the sidebar adds the tool to your desktop or home screen; on iPhone and iPad use Safari's "Share" → "Add to Home Screen". The app always opens the current online version — there is nothing to update.
 - **Zoom Adjustment:** Set minimum and maximum zoom levels for tile export. Range 1-20.
 - **Search Box:** Find your flying field or any location by name.
@@ -160,7 +160,7 @@ So **Mapterhorn is roughly twice as accurate as SRTM** on bare ground and is the
 
 8. **Select Area of Interest**
 	- Draw a rectangle on the map to define the area for tile download. Draw more rectangles to queue several areas; click one (or its row under "Areas") to select it.
-	- Right-mouse click on a rectangle deletes it. A right-click outside the rectangles disengages the drawing tool.
+	- Right-mouse click on a rectangle deletes it. A right-click outside the rectangles disengages the drawing tool. In Terrain mode, which has a single rectangle, any right-click deletes it and a second right-click disengages the drawing tool.
 
 	<img width="1364" height="768" alt="image" src="https://github.com/user-attachments/assets/7e9fd1f6-2f49-4fc1-85fc-4c82db1c14c4" />
 
