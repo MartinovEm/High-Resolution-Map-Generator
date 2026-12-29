@@ -16,12 +16,14 @@ This is a web-based tool for generating and exporting 100x100 map tiles from hig
   - ESRI (High-Res Satellite and Street)
   - Google (High-Res Satellite, Street, Hybrid)
   - MapTiler (High-Res Satellite, Street, Hybrid, Outdoor, Topo, Winter — needs a free API key, entered once)
+  - Official Aerial (free government aerial photos for 16 countries and regions — see **Official Aerial photos** below)
 
 - **Map Types:**
   - Street
   - Satellite
   - Hybrid (Satellite + Labels, where available)
   - Outdoor, Topo, Winter (MapTiler only)
+  - Official Aerial: choose a **Source** (the country or region) instead of a map type
 
 ---
 
@@ -79,6 +81,37 @@ Export your areas as full-resolution **256x256** tiles in a folder layout of you
 - Resulting path: `{Export Folder}/{Tile Path}.jpg` or `.png`, e.g. `ESRI_Hybrid/14/8580/5736.jpg`. The ZIP is named `{Project Name}_Custom-256.zip`.
 - All tiles are kept in memory until the ZIP is written. The tool warns before very large exports — reduce the area or the max zoom if the browser runs out of memory.
 - Please respect the map providers' terms of use — see **Terms of use and responsibility** below.
+
+---
+
+## Official Aerial photos
+
+Free aerial photos from government mapping agencies, often sharper than the satellite maps. Choose **Official Aerial (government photos)** as the provider, then a **Source**:
+
+| Continent | Source | Best resolution | Max zoom | Licence / credit |
+|---|---|---|---|---|
+| Europe | France (IGN) | 20 cm | 19 | Licence Ouverte 2.0 |
+| Europe | Spain (IGN PNOA) | 25 cm | 20 | CC BY 4.0 |
+| Europe | Portugal (DGT) | 25 cm | 19 (from 14) | CC BY 4.0 |
+| Europe | Germany – Bavaria | 20 cm | 19 | CC BY 4.0 |
+| Europe | Germany – NRW | 10 cm | 19 | dl-de/zero-2-0 |
+| Europe | Germany – Lower Saxony | 20 cm | 19 | CC BY 4.0 |
+| Europe | Austria (basemap.at) | 15 cm | 19 | CC BY 4.0 |
+| Europe | Czechia (ČÚZK) | 20 cm | 20 | ČÚZK open data |
+| Europe | Italy – South Tyrol | 20 cm | 20 | CC BY 4.0 |
+| North America | Canada – Ontario | 16 cm | 19 | Open Government Licence – Ontario |
+| North America | Canada – Quebec | 20 cm | 20 | CC BY 4.0 |
+| North America | USA – Massachusetts | 15 cm | 20 | MassGIS, public use |
+| North America | USA – North Carolina | 15 cm | 20 | NC OneMap, free use |
+| North America | USA – whole country (NAIP) | 60 cm | 18 | Public domain (USDA / USGS) |
+| Asia | Japan (GSI) | 50 cm | 18 | GSI terms, attribution |
+| Australia | Australia – Queensland | 10 cm | 20 | CC BY-NC |
+
+- On the map the photos lie on top of Esri satellite, which is shown only for orientation. The source's coverage is outlined with a dashed line, and everything outside it is greyed out. The panel says whether the map's centre is inside the coverage, offers **Go to …**, and suggests another source that covers the place.
+- Tiles outside the coverage are never downloaded, and tiles without a photo (white or empty) are not written. If the rectangle lies partly outside the coverage, the tool warns and skips those tiles; if it lies completely outside, the download is refused.
+- Output: b14ckyy and OmniDeck → `bitmaps/ethosmaps/maps/OFFICIAL/Satellite/{z}/{x}/{y}.jpg` (OmniDeck EdgeTX: `IMAGES/ethosmaps/maps/...`). These two widgets do not read the `OFFICIAL` folder yet. Yaapu → the `GoogleSatelliteMap` folder (shared with the other satellite maps). Custom Tile Export → the export pattern with `OFFICIAL` and the source id. The radio widgets read zoom levels up to 20.
+- Queensland: its aerial photos are openly licensed (CC BY-NC). Where no aerial photo exists, the service fills in with a 2017 Planet satellite mosaic, which is © Planet Labs, all rights reserved.
+- Each source's credit is shown on the map and written to `MAP_TILES_NOTICE.txt`. Coverage outlines: made with Natural Earth (public domain), simplified and slightly widened.
 
 ---
 
@@ -232,14 +265,14 @@ So **Mapterhorn is roughly twice as accurate as SRTM** on bare ground and is the
 ## Terms of use and responsibility
 
 - Map tiles are downloaded **directly from the map provider to your own device and internet connection**. This website has no server of its own: it does not host, store or share any map tiles.
-- You are responsible for following the terms of use of the provider you choose: [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/), [Esri](https://www.esri.com/en-us/legal/overview), [Google](https://www.google.com/intl/en/help/terms_maps/), [MapTiler](https://www.maptiler.com/terms/cloud/). Most of them restrict bulk downloading and storing of their tiles.
+- You are responsible for following the terms of use of the provider you choose: [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/), [Esri](https://www.esri.com/en-us/legal/overview), [Google](https://www.google.com/intl/en/help/terms_maps/), [MapTiler](https://www.maptiler.com/terms/cloud/), and the licence of each official source (see **Official Aerial photos**). Most commercial providers restrict bulk downloading and storing of their tiles.
 - Use the tool for personal, non-commercial purposes and keep areas small. Each time you open the site, the first download asks you to confirm this, and every tile ZIP includes a `MAP_TILES_NOTICE.txt` with the sources and links to their terms.
 
 ---
 
 ## Data sources & attribution
 
-Map tiles are © their respective providers (OpenStreetMap, Esri, Google, MapTiler). Terrain elevation
+Map tiles are © their respective providers (OpenStreetMap, Esri, Google, MapTiler, and the government sources listed in **Official Aerial photos**). Terrain elevation
 data is credited as follows:
 
 - **Mapterhorn** — elevation from Copernicus GLO-30 and ~150 national models; the sources and their licences are listed at [mapterhorn.com/attribution](https://mapterhorn.com/attribution). Mapterhorn is a free service without guarantees; always verify terrain clearance before flight.

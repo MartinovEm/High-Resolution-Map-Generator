@@ -92,6 +92,27 @@
         .google-warning, .yaapu-warning { font-size: 11px; color: #ffeb3b; margin-top: -10px; display: none; padding: 8px; background: rgba(255,152,0,0.1); border-radius: 4px; border: 1px solid rgba(255,152,0,0.3); line-height: 1.4; }
         .yaapu-warning { color: #ff5252; background: rgba(255, 82, 82, 0.1); border-color: rgba(255, 82, 82, 0.3); }
 
+        /* Official aerial photos: under the source list, whether the map's middle is inside the source's coverage. */
+        #officialStatus { font-size: 11px; line-height: 1.4; margin-top: 6px; }
+        .official-inside { color: #87b025; }
+        .official-outside { color: #ff9800; background: rgba(255,152,0,0.1); border: 1px solid rgba(255,152,0,0.3); border-radius: 4px; padding: 8px; }
+        #controls .official-outside button { width: 100%; padding: 6px; margin: 6px 0; font-size: 12px; }
+
+        /* Official sources: a button that looks like the other selects, and its open list (a native popup cannot be styled). */
+        #sourcePicker { position: relative; }
+        #controls #sourceButton { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin: 0; padding: 11px 5px 11px 10px; font-size: 14px; font-weight: normal; text-align: left; background: #2a2a2a; color: #fff; border: 1px solid #444; outline: none; transition: border 0.3s; }
+        #controls #sourceButton:focus { border-color: #87b025; }
+        #sourceButtonText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #sourceButton svg { flex: none; }
+        #sourceList { position: absolute; left: 0; right: 0; top: calc(100% + 2px); z-index: 10; max-height: min(420px, calc(100vh - 80px)); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; padding: 4px 0; background: #2a2a2a; border: 1px solid #87b025; border-radius: 4px; box-shadow: 0 6px 16px rgba(0,0,0,0.6); scrollbar-color: #555 #1e1e1e; font: 13px/16px Arial, Helvetica, sans-serif; outline: none; }
+        .source-group { padding: 2px 10px; color: #87b025; font-weight: bold; }
+        .source-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 10px 2px 22px; color: #eee; cursor: pointer; }
+        .source-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .source-detail { flex: none; font-size: 11px; color: #888; }
+        .source-option.highlight { background: #333; }
+        .source-option[aria-selected="true"] { background: #87b025; color: #fff; font-weight: bold; }
+        .source-option[aria-selected="true"] .source-detail { color: #fff; }
+
         .toggle-container { display: flex; align-items: center; justify-content: space-between; background: #2a2a2a; padding: 10px; border-radius: 4px; border: 1px solid #444; }
         .switch { position: relative; display: inline-block; width: 40px; height: 20px; }
         .switch input { opacity: 0; width: 0; height: 0; }
@@ -300,6 +321,7 @@
                 <option value="ESRI">ESRI High-Res</option>
                 <option value="GOOGLE">Google High-Res</option>
                 <option value="MAPTILER">MapTiler High-Res</option>
+                <option value="OFFICIAL">Official Aerial (government photos)</option>
             </select>
         </div>
         <div id="terrainSourceDiv" style="display:none;">
@@ -318,7 +340,17 @@
             </select>
             <div id="terrainFormatNote" style="font-size:10px; color:#888; margin-top:4px; line-height:1.45;"></div>
         </div>
-        <div id="mapTypeDiv"><div class="label">Map Type</div><select id="mapTypeChoice" onchange="switchMapLayer(); updateExportPreview(); saveSettings();"></select></div>
+        <div id="mapTypeDiv">
+            <div class="label" id="mapTypeLabel">Map Type</div>
+            <select id="mapTypeChoice" onchange="updateZoomLists(); switchMapLayer(); updateExportPreview(); saveSettings();"></select>
+            <!-- Official sources: this stands in for the select above, which keeps the value -->
+            <div id="sourcePicker" style="display:none;">
+                <button type="button" id="sourceButton" aria-haspopup="listbox" aria-expanded="false" aria-controls="sourceList" aria-labelledby="mapTypeLabel sourceButtonText"><span id="sourceButtonText"></span><svg width="10" height="7" viewBox="0 0 10 7" aria-hidden="true"><path d="M1 1.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+                <div id="sourceList" role="listbox" tabindex="-1" aria-labelledby="mapTypeLabel" hidden></div>
+            </div>
+            <div id="officialHint" style="font-size:10px; color:#666; margin-top:6px; line-height:1.45; font-style:italic; display:none;"></div>
+            <div id="officialStatus" style="display:none;"></div>
+        </div>
         <div id="maptilerKeyDiv" style="display:none;">
             <div class="label">MapTiler API Key</div>
             <input type="text" id="maptilerKey" placeholder="Paste your MapTiler API key" aria-label="MapTiler API Key" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="onMaptilerKeyInput();">
@@ -480,10 +512,10 @@
             if(s.exportOrder) document.getElementById('exportOrder').value = s.exportOrder;
             if(typeof s.exportPattern === 'string') document.getElementById('exportPattern').value = s.exportPattern;
             if(s.exportFormat) document.getElementById('exportFormat').value = s.exportFormat;
-            syncMapOptions();
+            syncMapOptions(s.mapType);
             if(s.yaapuSubTarget) { const el = document.getElementById('yaapuSubTarget'); if(el) el.value = s.yaapuSubTarget; }
             if(s.omnideckSubTarget) { const el = document.getElementById('omnideckSubTarget'); if(el) el.value = s.omnideckSubTarget; }
-            if(s.mapType) mapTypeChoice.value = s.mapType;
+            if(s.mapType && [...mapTypeChoice.options].some(o => o.value === s.mapType)) mapTypeChoice.value = s.mapType;   // a source removed in a later version stays on the fallback
             if(s.projectName) projectName.value = s.projectName;
             if(s.minZoom) minZoom.value = s.minZoom;
             if(s.maxZoom) maxZoom.value = s.maxZoom;
@@ -756,6 +788,12 @@
             maxZSelect.value = Math.min(prevMax, maxZ);
             limitMinZoom();
         }
+        /* The highest zoom the menu offers: each official source has its own. */
+        function getMaxZoom() {
+            const provider = document.getElementById('provider').value;
+            return provider === 'OFFICIAL' ? OFFICIAL_SOURCES[document.getElementById('mapTypeChoice').value].maxZoom : (PROVIDER_MAX_ZOOM[provider] || 20);
+        }
+        function updateZoomLists() { rebuildZoomSelectors(getMaxZoom()); }
         /* Min zoom cannot be above max zoom: those choices are greyed out, and a lower max zoom takes min zoom down with it. */
         function limitMinZoom() {
             const maxZ = parseInt(maxZSelect.value);
@@ -822,6 +860,366 @@
             const status = document.getElementById('status');
             if (status && status.innerText.startsWith('Error: Please enter your MapTiler')) { status.innerText = ''; status.style.color = ''; }
         }
+
+        /*
+         * Official aerial photos: government photo services, each for its own country or region. A map's "type" holds the
+         * source id. On screen they lie on Esri satellite (for orientation only), with the covered area outlined and the
+         * rest veiled. Tiles that do not touch the coverage are never asked for, for the screen or for a download.
+         * Each source: an XYZ tile address, a WMS (address and layer) or an ArcGIS exportImage address.
+         */
+        const OFFICIAL_SOURCES = {
+            'fr': { group: 'Europe', name: 'France (IGN)', place: 'France', res: '20 cm', maxZoom: 19,
+                xyz: 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
+                credit: 'Source : IGN – BD ORTHO® (mise à jour 11/2026), Licence Ouverte 2.0', terms: 'https://github.com/etalab/licence-ouverte/blob/master/LO.md' },
+            'es': { group: 'Europe', name: 'Spain (IGN PNOA)', place: 'Spain', res: '25 cm', maxZoom: 20,
+                xyz: 'https://www.ign.es/wmts/pnoa-ma?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=OI.OrthoimageCoverage&STYLE=default&FORMAT=image/jpeg&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
+                credit: 'Obra derivada de PNOA 2022-2025 CC-BY 4.0 scne.es', terms: 'https://www.ign.es/resources/licencia/Condiciones_licenciaUso_IGN.pdf' },
+            /* `minZoom`: this service draws only from zoom 14 (white below), so lower tiles are not asked for */
+            'pt': { group: 'Europe', name: 'Portugal (DGT)', place: 'Portugal', res: '25 cm', maxZoom: 19, minZoom: 14,
+                wms: 'https://cartografia.dgterritorio.gov.pt/wms/ortos2025', layers: 'Ortos2025-RGB',
+                credit: 'Fonte: Direção-Geral do Território (DGT), Ortos 2025, CC BY 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/' },
+            'de-by': { group: 'Europe', name: 'Germany – Bavaria', place: 'Bavaria', res: '20 cm', maxZoom: 19,
+                wms: 'https://geoservices.bayern.de/od/wms/dop/v1/dop20', layers: 'by_dop20c',
+                credit: 'Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/' },
+            'de-nw': { group: 'Europe', name: 'Germany – NRW', place: 'NRW', res: '10 cm', maxZoom: 19,
+                wms: 'https://www.wms.nrw.de/geobasis/wms_nw_dop', layers: 'nw_dop_rgb',
+                credit: 'Geobasis NRW, dl-de/zero-2-0', terms: 'https://www.govdata.de/dl-de/zero-2-0' },
+            'de-ni': { group: 'Europe', name: 'Germany – Lower Saxony', place: 'Lower Saxony', res: '20 cm', maxZoom: 19,
+                wms: 'https://opendata.lgln.niedersachsen.de/doorman/noauth/dop_wms', layers: 'ni_dop20',
+                credit: 'LGLN (2026) Creative Commons Namensnennung – 4.0 International (CC BY 4.0)', terms: 'https://creativecommons.org/licenses/by/4.0/' },
+            'at': { group: 'Europe', name: 'Austria (basemap.at)', place: 'Austria', res: '15 cm', maxZoom: 19,
+                xyz: 'https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg',
+                credit: 'Datenquelle: basemap.at (CC BY 4.0)', terms: 'https://creativecommons.org/licenses/by/4.0/' },
+            'cz': { group: 'Europe', name: 'Czechia (ČÚZK)', place: 'Czechia', res: '20 cm', maxZoom: 20,
+                wms: 'https://ags.cuzk.gov.cz/arcgis1/services/ORTOFOTO/MapServer/WMSServer', layers: '0',
+                credit: 'ČÚZK, 2025', terms: 'https://cuzk.gov.cz/Predpisy/Podminky-poskytovani-prostor-dat-a-sitovych-sluzeb/Podminky-poskytovani-prostorovych-dat-CUZK.aspx' },
+            'it-bz': { group: 'Europe', name: 'Italy – South Tyrol', place: 'South Tyrol', res: '20 cm', maxZoom: 20,
+                wms: 'https://geoservices.buergernetz.bz.it/mapproxy/p_bz-Orthoimagery/wms', layers: 'Aerial-2023-RGB',
+                credit: 'Orthofoto 2023 © Autonome Provinz Bozen – Südtirol, CC BY 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/' },
+            'ca-on': { group: 'North America', name: 'Canada – Ontario', place: 'Ontario', res: '16 cm', maxZoom: 19,
+                xyz: 'https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_Imagery/Ontario_Imagery_Web_Map_Service/MapServer/tile/{z}/{y}/{x}',
+                credit: '© King\'s Printer for Ontario. Contains information licensed under the Open Government Licence – Ontario', terms: 'https://www.ontario.ca/page/open-government-licence-ontario' },
+            'ca-qc': { group: 'North America', name: 'Canada – Quebec', place: 'Quebec', res: '20 cm', maxZoom: 20,
+                xyz: 'https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Continue/Imagerie_GQ/default/GoogleMapsCompatibleExt2:epsg:3857/{z}/{y}/{x}.jpg',
+                credit: '© Gouvernement du Québec (CC BY 4.0)', terms: 'https://www.donneesquebec.ca/licence/' },
+            'us-ma': { group: 'North America', name: 'USA – Massachusetts', place: 'Massachusetts', res: '15 cm', maxZoom: 20,
+                xyz: 'https://tiles.arcgis.com/tiles/hGdibHYSPO59RG1h/arcgis/rest/services/orthos2023/MapServer/tile/{z}/{y}/{x}',
+                credit: 'MassGIS', terms: 'https://www.mass.gov/info-details/massgis-data-2023-aerial-imagery' },
+            'us-nc': { group: 'North America', name: 'USA – North Carolina', place: 'North Carolina', res: '15 cm', maxZoom: 20,
+                exportImage: 'https://services.nconemap.gov/secure/rest/services/Imagery/Orthoimagery_Latest/ImageServer/exportImage',
+                credit: 'NC OneMap', terms: 'https://www.nconemap.gov/pages/terms' },
+            /* this server can take 10-20 s for a tile it has not drawn before */
+            'us': { group: 'North America', name: 'USA – whole country (NAIP)', place: 'US mainland', res: '60 cm', maxZoom: 18, timeout: 30000,
+                exportImage: 'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage',
+                credit: 'USDA NAIP via USGS (public domain)', terms: 'https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits' },
+            'jp': { group: 'Asia', name: 'Japan (GSI)', place: 'Japan', res: '50 cm', maxZoom: 18,
+                xyz: 'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',
+                credit: 'Source: GSI Japan', terms: 'https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html' },
+            'au-qld': { group: 'Australia', name: 'Australia – Queensland', place: 'Queensland', res: '10 cm', maxZoom: 20,
+                xyz: 'https://spatial-img.information.qld.gov.au/arcgis/rest/services/Basemaps/LatestStateProgram_AllUsers/ImageServer/tile/{z}/{y}/{x}',
+                credit: '© State of Queensland (CC BY-NC); © Planet Labs Netherlands B.V. under licence from Planet and Geoplex, all rights reserved', terms: 'https://creativecommons.org/licenses/by-nc/4.0/' }
+        };
+
+        /* The coverage of each source, from Natural Earth 10m boundaries (public domain). Those are generalised, so the
+           outlines are widened (land borders about 1 km, coastlines up to about 4 km out to sea) and simplified, so that
+           no town near a border or coast is cut off; a tile past the data comes back blank and is not written.
+           Per source a list of rings (holes among them), the largest first, each as decodeRing reads it. */
+        const OFFICIAL_OUTLINES = {
+            'fr': ['cp}AdlHhBCt@[FiGOQ@eBT?FdBdC?B_ClDKIwDgBqANa@?}@VSN_BRa@dA[AxCpArO?nC`At@~ACZkC?kBf@w@E}ChAgC|AcBnAe@P\\jCCFsLMw@o@qAm@?Sa@ZgB?wCi@q@TCNm@ZCTa@v@e@@gCLQ@eGVc@LkEdCaCCiET?XcEt@aA@u@l@E`@qAr@e@f@LzB?z@Y?cF}A?gAhA]C?iDJe@PO?}@La@N?Bi@~@u@Zu@KwKQ[MoE|BOt@jCzA?b@qARQDbAhB?bAwD?eEOEZ_@Z}@?wDe@iAfBKHpAd@dA|A?XaAXkFl@uBh@o@tB`Ad@x@e@h@]lAwAFQt@@lG~A?\\c@hAYZ[FoBzAcALy@lB?bAW|@uCfAcB|AaAR{A|@_@x@sAfAa@F[n@?tCu@^aDh@cAJgBn@KV{Fx@gAxA_@?oEb@_AJeAfAiAJaCZ\\l@?PZi@bAWnEg@??rBW?QZCrDRfBhB?lAkBBkDjA}CHcBHK?aGV?Rm@b@?\\aAfAO?l@|A?nAi@x@CHd@a@N_@hAyBXSZ?jAsAjCSvA?pCbB?pAu@nAGlDaFfAo@v@IjB\\lB?F_Ct@_A`@cCpA}BF`CzCjBnL`@rHtAd]vBpB??u@r@p@jFGnYvD~Y`GjDhDhBdA`@nAr@p@XhG~A?Pe@d@?Py@TU|@SWuCFa@FOjAORa@?{AMWm@SOa@l@eCAuA`@m@|@GzBl@lB~BhAWn@kALuAGcBoB]a@e@z@Dj@e@Ne@JwBdAaCA}AXm@HcBz@wARqAJoES}BJg@x@]~@CNW?w@`@mAvAcBb@CBy@l@S?_AUq@o@Cd@kBAoB_AsBCy@OSt@uBd@SBgBIi@t@Gx@eA`@KJq@Z]TiAEyBi@uCIwBUq@\\wBpAeAAkAuAyAVq@^ID_@KeCFeKYi@gA?o@l@IOo@J]SiACMcBX_B?kAt@oCh@cA?m@Qc@Xi@NwEZe@jAi@Zk@@_AOy@DwF`@CNq@pDaCIwAoA_@@aAOm@|@eCLoEh@BVaAXp@j@T`BAViDdAsCPqBhCeAf@eAI}C_AcBm@UK[BoB[yChAqDHcBd@Mp@eA\\_B?aAu@i@\\gCA_Bg@?g@`@w@wAMa@@eDgAsBCkB_@q@H]IcCp@e@Ti@HqDP??eC_CBiA~@y@?SNQfBa@`AeCTaGBkE]aDJ}F{B_AwAq@c@aA_Bm@e@}AyCg@cCRkA?sCKa@oD_EwAeGgG_MQ{AFeAnAKl@]n@gBZcLGiGJe@Pk@dCBVy@PoBN}Oq@}A}A??dAIBOy@VwAhBKt@m@Jy@DeGE_FWm@JSjA]bDJJe@DwIfAaAPkA?kCQMl@OZwABiAnBOf@}@PgA?qCo@c@AaCg@WVO?yBxAC@qC~@CTq@D}C_@eB}BBMN?rBg@??l@IKe@kBTcA\\c@?kEwA?Wm@Ke@BmDUm@YO@uC_@_BWi@yA?c@c@iBBOdAi@[GsAc@?Y]w@?EcFG[S?CcASGSi@s@Ks@y@cA?MOHO?eCYe@AyCgBK{@NWO?cCc@u@]?QU?mDk@W[m@}AJIKCI~@??gCa@i@Ea@i@?Mq@{A?Cz@{AZsCuC{AsCcBm@w@kA_ACcBzAoASGjBf@tA@|@dAbI?~@o@p@WvB_BnEcAfEBrBOZ{@Xq@pA}@`@_AdAgASg@oA_@?iApBu@j@i@BmA{BkAy@Ua@_ALu@m@Oi@Ly@?wAu@FqA~@yA^uAGi@p@[zADpDuAvDq@r@uBCw@LYl@O`Ba@Xm@Bg@t@u@{AI_B]u@r@qDCaAQq@q@FGsAoAuA]gBVm@?i@y@q@_@y@_A?kAX_AkAkAu@w@?k@xBoA|@kAlDsBV_@\\q@]}@HS|As@jAKpAWl@o@h@_CVu@_@Uy@R]?m@e@O?eAWoAWi@}A}@Qi@_@?aC~@sBrCKzAN`@w@?c@a@g@?Sd@UxCWJ}Bq@wAeAa@?o@d@yAjBw@{@_BC]t@q@zGC`ENtBrAdDV|Dn@nAvAzAx@F~Aq@HgANCb@l@r@xBvAjBLb@Mp@LbEy@Ks@p@y@yC?_AOq@mBOgBeAc@CeAp@g@|AuA@{CaDc@?g@n@yDaHq@mCw@iAo@kBuAGWVwAu@qABc@\\w@Ug@aBi@sE_A}Bq@y@s@NSOWiAOEKc@c@CWkAgAoBsAyAaAiCyAC{@_BQ}@q@Ow@pAV`Gk@a@[aAe@?MiA[q@m@Gi@ZMm@Lm@GwCNcBRNbAKZkBTU?aA]kBBaDMq@_@e@_AGFmAUa@o@?Ki@s@?GNa@aA]oBoAGYd@mAx@Sl@_@JWCc@m@aA?w@VmAc@Qe@wAFm@i@aAGy@iA_BBcBvAiBI_Aq@y@SoCqCsB[YaA]]_ACoAZaAWo@e@y@Kk@mAi@?a@VwBSsAoASeAwAaCwAg@G_Bw@a@c@kBoE{ByA{Aa@?MVWbEqBfIBxC[lC@hAPh@It@HrBq@t@g@jDmApA{@FKxBWFAtALx@P\\h@VJjAb@\\If@?nDw@jC?l@LR`@?Hd@_Ah@gACAp@o@~BGrE\\PfAQVXO`A?~A[b@wA??t@y@TOl@g@BoBhDMCAa@i@GsAnBs@P[j@y@vD?|@Tl@?`@gAdDOtCFnBR?Dx@d@JXp@H~Do@RYd@a@tDkAzAWhA?`A^l@SxCX|@`@PSnBp@jC}AHqB~Am@vB?|@V^YDIYc@?[Ns@bABdEc@z@{AdBUbBeA|B?hAVjBK|@oA?]TaAm@_A?k@d@SxAWT_CoA}@?e@[?m@oCOKN@vA]FL|AnCxE~BJh@RZd@FvAzAlHs@bHH|D_@zAoAJ_@m@e@cBk@?wBv@?jBoC{@u@yA_AFYx@Cx@FTZBkAt@cB|D@zA`@bCg@fBAxENf@`Ax@[l@{F\\_AhAQnA?nCq@COd@?dAb@fATnB_@fBa@t@cBRgC|@_@WoAVOLQhAaBhA_@l@GbBp@|F`@hArAnAo@tDWd@w@`@s@tAi@\\GbCu@|@w@GgA\\i@}@y@B{AjBa@RaALgBI?dCf@nBN~A?dEnAhJVfIRp@?v@fBxJrB|CHxATl@xBFtAc@hChApCCvDa@tDLv@b@tBCvA\\bD?Vq@D~A~@dAtBt@`BbC~B|F~@rAh@~B~C|VBjE`@rCpCrKTR|AvHn@zAV^pDjAdCnBzB?r@u@Pi@HcCRcANxBz@bCz@x@Hx@v@xBt@vIk@bBOjBa@rA?pC_@vB?xCLb@UxJy@|EK`G?vCb@~@gAB]RyBxC}A`AG}@m@SWu@{BFsBdA_@xFBlDVfBfAzA?zB_@`CWbFc@NKX?xAUp@D~DxDR^}CdAq@b@Ld@|@vBF~@mAvAs@hCCLO?aAL?p@wALq@p@O`@u@^?Za@bA[V]?_@~AQbDLJU~A?l@a@?g@|DVb@\\F^lB?Dm@^[rCWl@kAt@SRq@CdEh@`CLbCMpBOVYWgCN?pCVtDPJ?bAd@NFd@`@b@DhCRbBd@?Dp@}@RGdAw@??l@g@T?fCd@Xh@dA?hDNjA~@Bt@tC`BnBDt@m@BeA|DwB\\_ArBiA~AqA?MtC}A?Od@?jBsARKZ?dC\\p@?ZQX?tCj@p@?h@r@hDe@|C?rC`Ap@d@rAhDB?fBYp@?vB]h@?dC\\B?b@PLn@FF|AgBd@?hCj@`DX??hDHt@j@nAZF?f@i@`@?bE`@~AF|@\\?TdABjEf@?JvAj@?BfCV~AZ\\bAt@v@R','cmqA}rOLi@nCJBu@d@??u@TeA`@U?uAd@YJBd@bBfANPhC~A?b@i@`BK?iCO[QaDf@?Jt@fA?JrApA?XjB|A?NoAV?AaDb@YTmD^fA?lAXRbAXzA?FYt@?Pg@Bq@h@KH_AZSFu@^i@JiCl@iA?}@Vu@|ACZiCj@eAEeDyA}@}ACOi@g@MwA?i@k@O}@g@i@sBCIe@_BOWi@mIJgDOsDoDeAk@m@_AqA[yBJoGK{Bp@{@U_B?}@\\yCCkAZcChCuEaA_DCaC^uDJMd@g@h@J`GN^jD?f@d@jA?f@h@~A?r@u@dBNe@hC?hGdBhCh@FTt@`@fFr@zB@nAdAJMd@?lC`B?\\hAdA^bBGLPD`Ar@\\RhBvDC?aBv@E?u@HG\\zABnA','{n{A~lEdAi@r@?Na@\\{E?}DMi@_CGKRErAqAzBo@dC@vCTT','uezA`vCb@ULsIaB?SNk@tB?rEPN','er}AzaI?u@X??wCe@qBoBCW|@?lCb@nB','q}wAz~@o@CrCuGnAgBhBoAoCvDg@vB'],
+            'es': ['gxrApeQ~@k@?uBcAg@FwAzEWvAg@Vq@?yBbBRjAt@nCHb@oAbAIV[?wBg@y@w@S[aBc@??oAfC?BhCr@bBzA?VmBvAk@Rk@B}CNDFxBjA??j@vA\\bB??gD^p@j@RVx@bA?NbB~O]FwCs@{@[wAkAiAo@?k@_CcAc@c@o@G{Bw@yBc@_I{@cB[uBvCSNcASsAr@_Af@\\nAlCzB`BnBQ^yAnADFgFOiAcBqBCaBcAa@vAO?kBg@a@c@uFf@iABaBnALN]KgDSa@g@M^oAnAa@?k@kAgBCmC{@_Es@u@wBHo@oAvAqDg@wCj@gBGyDWk@s@SvAoAJo@CoEOy@[OVk@zBHZsA~FvA~Bk@b@a@JkBo@sARsCjAiE~AkB~BbCfAHbBhANbBn@LBj@nAz@vAbCj@~BFjDrCvBbA`BnABfBrAZ`@CzDN`@z@\\~@CbBmBbCy@b@iAN?B`@vEDrDq@~A~@~ABzAcAnBrAz@?v@OvA{A~AhC~@LN\\B~Br@nBzAz@jCa@V]J}AvD}Cf@\\bBNV`@nB?~@t@f@vAbB?j@`@vAHf@lHWvAFjDRz@KbMj@?bDmAjB{Bj@{Az@c@r@wCnB`@nBCf@SbB{BfBNr@]z@gDb@MbAR^]JgB_@cABq@Z{@fA_A~@HNQfD~BZn@bBSr@nARnBz@v@fAhCz@~@fEVf@a@bBvAnBp@~@Ob@j@f@?r@aBfEcEv@]b@{@zCiAf@k@?uBk@sAGkBbIrCc@nB?rAnAt@JrC^|AjACvDhAbAn@~C|E~Dt@fAxA~BZ~CyBrJiA~E?V_A?uBk@}AKgNfAqD?}A~AeDf@eCzGkNv@_AzDaBb@g@v@hAzBBjB_AnAS^u@FwCz@wAJxB~A?j@_AzEuB~@iAbCk@r@uBnD_CV}A?qDvDmEr@gD?mAn@}Av@]CsC_BkHk@a@oDHr@c@?wC_BIkCaBg@?g@eAsBk@oBwAWeCw@kBGmC{AyCRmK[uBk@sAwAu@SeC{BcAwCiCNcLWcE_@q@ZyB?iCc@qDj@}CGiEW_An@iABuBb@q@?oFgB_E?cLRoBOwDzAkB?yBb@u@?iE[wB_AmAwCcA_@g@K}ANa@?yC[cAf@aBvCcDN_AGkD[y@g@OS_AkA]cAwA_B]cAgBSwAwBC_DyA_GmAsCkDsC}AK{@k@W{@{D[a@GmAgBa@g@mBkB{C?yCSSFe@j@c@R}E{A?G[F{Bj@}A?oBg@iACqBk@{B?cA[k@_@YcB?c@p@cENs@j@_BBsDaB{@kBsFOgBk@w@cACiC[c@cGN?iAo@]G}A_B[gBqBwBqH[aFs@k@_BSWu@K_EcAOg@cACq@kAy@_@wBgCDo@|A_@?{@bAs@xCSjDcC~D{B`BcFnCc@BK]_B?_HpDsEp@kAIcBsA_Bk@_BgBoB]cGiEgC}C{EsCcBeD{DwBcAoBsAiAcAgBsEiCk@y@gAYkAsAkDwA^WSgFg@eA{CqCW{Bc@g@_@SgC?OrA_BzBCbAgCuDwBoB{DyG[kBReA?_C{AmASmCoCqNGqDwAkJ?}Ao@gD[oF{@sCs@eA{DsCsAkBo@}CcBgDsEcSk@SCk@s@u@c@_Ek@]_CqF{@S_@y@?sAgEaDgCEs@z@{COsArAs@`Bw@H_Aa@J_Gg@k@wB_AkBH_@xB?jB_@f@oCI?pBb@L?jBOp@_Az@CjFb@t@NdC~@zACfDnAdCbAO[dEr@d@k@vBcAn@OpBkApD^lEC~BvBlCJ|Ac@z@sBt@?_Cg@?oAx@FhAvARSpB_AzBOpC_@l@?n@RRGrA~@\\Nn@JnCj@n@GxAK\\_A`@[{@cADWx@WSgBCsDbCKf@c@?BdKcC~BKbE_@z@J`BsAtDCfBWhA?rCRj@nDf@f@?Rk@b@SZ\\KnJNbBcAlA?t@Rp@bAbAkA~@_@hCnAtL{@hC[Dw@hAgABRrCk@\\gArC?j@ZH?p@nAzCc@fB?`Bn@DJf@[?Kx@_@DoApAo@bBKlAw@?gAf@Kj@RzDGhCSlA{@vAKlB_@x@BrA_AzB[vC_@f@g@q@k@HCrA^~@~Bj@O~B{@z@kAcB_Ae@oAY{BDk@x@BxAg@nB?fBz@j@Jf@c@`@w@?KXK`BRvA_AV[dAW??g@_B?O\\?zBnAhCVhA?pA^~@r@xE?j@[\\R`FOfBcAhEs@t@kAbI?lBo@j@c@lA?tBZpB?dENj@^?bAvC^HFrCw@|A_@~Bg@xHwAHSxCc@n@Cf@c@?Ct@?pBb@vCb@~@?dA[rAZxHz@fBB|AVBJpDz@tDJ`D_@zTOdCw@rCk@hEFjDg@lCCtD{ArEKnE[BKt@?dOg@VC~@wBdCg@|A?lCn@\\BrA~AH?zEZv@BnBk@pB?lCVXZjBKlIf@?o@|E?hC^hAKxIRlGSt@?tBN|AOlC[Dc@`B_DtBwApFKfFVj@cA\\?t@w@BWX?xBfAz@v@fDcAj@GjDn@j@r@`BN|CfB\\~CpHRn@?zBzGf@?u@f@??t@f@LNdEf@vA~@hAB`Dn@dCWxB{@rA?~BrAzDZnBzAD?p@v@V^t@KpD^hAv@lAjBHZp@v@PJp@zA?bA]zAt@','wflAepC~AmAC}Cn@?z@k@CmDwBaBo@uBz@kBbCHNa@fBOr@u@ViAF}GVo@v@Of@iAz@o@?{B_B_CoAqDw@cAcAW?c@wBSkAo@sCqDkA?{@aBkBg@cD?CdAcAjD?nBfAvBKzAc@hAg@f@[gB_Ae@kB?Ct@WeA_B?[dA?nBbAnEf@|GrAdD?hAZRnAtD~ApB?j@n@\\bAvAVlBvAdBzA|E','wiv@`b`@zDmCnBSnAsAjAWvAgBjAMRa@fAYBwCs@iC?uBcAk@wD_E_CO_DsAc@e@oCEwAmC{BgBkBsEwCMSd@?~Bb@bBKnFf@Rz@`D~@XbCjDNtBZ`@?fDv@rCc@lA?vBfAzC','_xu@nk[ByDb@sA?qDg@wA_E{DWaBk@eAs@oHc@eAkEoB_AIs@w@kB?{@XwBu@_HOkC\\w@z@OlEv@`DrGrA~AnA~DdB^f@vCp@zA~@jDd@zAbBjAbC~@fD?vC','knu@p}]zCiAbD}EJcC^q@?_CgA}Ag@wCcB}ASu@sCDSc@oF?g@z@wBf@_@?KYcCHBtD~@?GnEg@|C?dDjBCJRrAHbAhAr@jBb@V','_kw@bdZv@c@?eBf@u@?_CcAc@kAmAc@oEk@k@WkBgAqBkDy@cCBSa@_Bg@{A?s@~@Oz@sALCbDnA`@R\\jB?B{@vAp@JnDnAzBR~Bj@hArBvAbDRz@dA','kbmA{jFj@_AnBDReAKmGbFcNGaF{AE?cA_B?oAz@cAPCp@sALgBpDs@HBzB_@F?vBf@hA?jJRtB~@j@','kbw@~eb@n@{@jBSzFeDjC]f@u@?_CsDyA{@u@{A]wCRcAcA_CBOf@c@RwAB{@xAJtDWd@?vBvAxBv@j@','o|jAaiAf@Wb@eA?yDr@c@?kDsBWSa@?{@o@sAwAiAk@sA_AWOy@cB?_A`@w@?s@lC?hCV`@FfBf@nAJnBvA~BbC??xAVx@','oyu@v|`@rA_Az@mBFeD[cBgBmC[SoCHo@\\sB~DSlANrEvAhA','scu@bpb@jAe@^_E~AgB?yCwAWcAmAk@?sByAoC?o@hA?rCz@pBj@LbAnAGhERn@','sljAusABsCw@y@b@eAC}EkCM_@`@C|C{B`B?zBn@R?j@b@`@','_beApsI?gBfAu@v@??qB_@Gw@}AcCO?pB[t@?pDR??j@','olkAisDbAa@BqD_Ak@gDD?xBZnAf@n@','ktcA|xCByBgBE?~B','{scAtmGB{B_B??zB','ovcAvtF?qB_BE?pB'],
+            'pt': ['mujAlrQvCMBoDbA{C?{BMQtA[fA}@xAo@fALhAtAzBEJ{@?{Bg@gBQkEa@gB]CEOj@kAhB}BpAu@lGc@xAh@nC`@nDfBd@v@`B?f@oAFcAvAi@tD`@lB?`@SpCh@~A?lAs@x@GvFnAbBxAbB?TMd@H~@rA~A?nD~BpAV~A??w@Xk@?cCaAmB?{@_@i@IqAe@kAAqC_AgAMaAlAgFKcFTaA?{BOyB^aC~@mCt@kAn@e@?i@ZCJi@?_EWeAg@Q?cAu@eAwC}G]_@oB_FIi@Vm@GeCoBC]ZAv@_ARgAE}@RqCHw@^aCNo@Xu@bA}@VSWk@E_AoAcC[{@[w@y@iBaDgAs@qDiAsA?WqAD}AQw@oAy@b@qBCyAwIwCc@?Q\\LdDZXTjA?R_@h@gDpA]r@w@^qEnEe@~@YWaAHgBg@wBaBs@BO^WHkBQo@[eBsD}@y@K}Aw@_BoBB{@eAyBuA_AMONqAFu@r@g@bB@|AZt@Kl@QL]Qq@?_@T]lBa@x@y@Zo@]]?oCxC_AFqAa@uA?QJc@fCkAv@u@hBuA|AkC`AJeLSiACiBN_@BcBg@cIe@U_ABw@e@aAL]WYiAw@o@wBES[gBUo@e@a@?wDtCUh@IpA]VoATkAq@u@sBAkBOi@eAWu@}A{@u@c@?o@bAy@l@e@DcCuAgAH_A|@e@E_B}@aB@gCl@{CCIa@w@GYL]`A_Cz@gBlB}@WK_@?aEsBiB_BMaAaBu@Y_ByACiDs@mCsA{BkA{@Ak@w@SI}AU?uAkA_ACo@}@cByA]?q@n@cAtAi@vAq@vF?rAj@jAOn@[VoAL_@Re@[iFgAWbB}AMw@b@OxAl@ZJx@B~BKj@sAdAGbBz@LTl@?jCo@|A?h@h@fBsA`D?l@Nt@^n@rBEv@n@~@fEDlCp@`AgAr@WjA?v@z@h@RbBIZuAWAhBq@xB?d@Vt@PdB?pAf@h@?\\mBP?n@J^pAd@EbAJZ~AjBNjAEpCoA?ONQdAm@RyB_B{AwCa@Uy@?m@h@Mh@J`C}BBm@`@?h@b@|@HrAx@bBb@rHx@hCHzB\\d@dAd@Pb@Hf@?~BlAXv@~@vApCd@RjHB~@e@R}@zACnGqAnFG|BmA~CMpDeBFg@dC?nBU`_@zG|J~B~C|AlCCr@}@tYhKlAHj@VlA?xBvAn@bB~@|@f@^j@?@|@pAnCDvC|A?jAyAf@Wr@MrAFdC`AvBpAtAVhB?fBWxC|@fArA','yvjA~uP[??}@}@{@?SlAQbBtC'],
+            'de-by': ['wv`BkoPJ]C_A`A_@\\??VxDBdCeAPO?g@dA[BaA\\`@n@ELk@^Vj@?N`AjBOh@bAf@?x@cALWMyHaAgAo@GWeCLW?aAU_@uCGOj@B`AMRGrA}@?Ws@BuBWaC`@iB?sAN[G}AxC^Rg@?yAm@[l@[?y@u@gAAWr@aArACx@sA^b@h@?Zf@h@?FoAe@]Ic@d@c@fCOCwEs@oA}@K`@CLy@n@F\\O`@^^?T{@v@c@b@jAf@Bv@?VWFc@bAC?j@HFf@CT_@~ACh@qAv@_AAaANWn@RHp@^?T}@vA_@Z}Cr@[p@}A`B}AL?Fd@`@?LY|@PbAQd@d@`CJ^qAn@[^r@o@GCdA~@zA_@TCbAYb@?t@h@n@|@?f@_@d@qAJ`@f@?^YnAXDvAn@^`AfDa@V?~@Vl@FfAf@j@`@?jBxBp@O@_@~BeBtHiBnB_AtB^pAl@N^v@Cf@m@p@B~@l@^?Fe@bAc@RR?l@RRh@?d@k@Fa@nCSElATFUN?`Bf@hCE~@WbA?`AbCbGEdBH^RFJrArB|B^CPcB?{DOs@iAy@e@{@Pk@bAGNa@BmFTCf@u@h@KFSGkAnAqARKVn@Z?NWl@C^_@GmCW[Em@Fc@jAb@n@?Fb@X\\l@BKsEYoAo@}AgBuAWkA]c@yAu@aBFe@t@oAO\\eABmCy@iAG_@`AcG^g@CiB]{ATe@Rt@d@?h@uB~@yALKl@J^c@BkGiAuDD[v@?@aBIc@gA}AOyCSSc@?SVq@aAFuCU{B[i@uAc@e@{@Z}Ko@q@U}CL}M}@iAeB?LSAcASu@NuCSeBjAk@n@}ACmC_AoBWiBRyCd@Cn@yALZf@RnAGP[PkAlAeBv@uBEmANW?s@Wo@_@e@aBRe@[k@B[c@{@_@_BBcAn@c@t@CrANx@SbBe@c@_AW}ByBa@?y@z@_Bx@kAlCgBv@_BlCiAl@yAgDmAsAUeCkBgEw@qE]sG_CsFg@k@qAc@}A?gAm@eB`@QYQcB^oDZoAd@c@XuA?k@iA]IgA{AeA{C?M[_@?Mb@[PeAu@]?Wf@qDlCOhBa@hA}@n@m@B?t@i@vAE|At@~@eA|BYVy@?e@XuB|COz@AtBQn@sA`AcCtCsAxBy@VGb@u@lAYjBDlAX?OlCU^_B|@oApDq@ZmBFG|@W^gCv@g@pAkBRu@pCgAhAWMUsAS_@}AKAq@uA{@eBSk@rBoAGWd@CfAQViBxH}@Ne@jAa@d@eBIi@Ty@jAk@dB_@o@_A?oA^IhBg@bBiANOl@o@r@@dBd@pBc@~@?hATz@\\rEMfCX`@Bb@_@~@}@PAz@[r@y@?Oc@}@NKh@ClDVj@\\Jd@hChB[|@F~@g@FR~@RxABQn@FdAe@z@UWg@?i@f@A`@WJ@jATZ@l@QV?pBw@bAF|ASR?x@DfALVChAt@r@DpAbBJv@iBDiATGN_ARKFNIV?lDfA\\Un@IdCaAZcAGaARWt@e@VJhB[JYv@g@^D`Bu@?gAxBy@Rm@`Eo@XWb@@hC_@J?n@zAhCzB|Af@~@fAfFi@fA?t@Nj@~B`AvAK|@|Cb@Vj@?NvAGlAOR@pBtCNFk@XRfAF`@|BA^aA|@]vAG~FL~@p@\\YfAC`Al@tDTRv@B@^PX'],
+            'de-nw': ['etbBclJnAe@x@CAiAQq@F{BrA?d@oBvACLPHnAnAPHz@v@I\\i@l@BHa@v@?DuAK{@rBcCh@?XYJ]@gC\\\\j@dBb@`@pAODYP?f@o@G_CPiBbAMVe@fCXvAgA?kBKa@k@KONb@]?{@w@_CI}AHi@d@??uAOi@\\c@Ba@[kEw@Ik@f@gAFKd@s@KQcAf@o@@aB[a@cB?Gs@s@s@SmBq@oBFaB]YBkAe@cAYQRQDeBUsD[{@wBWEeC]aDY_A@cAg@a@SyAUQEs@qADg@iA@kA_ACiA`@o@_AL}An@Vp@ONgA~@yA@qAvBKjBwBx@]GkBTm@?s@]OQo@_AOg@?e@bAO?q@}A]MgBiD`@a@?eC_@cA_@C_@s@KoAw@Ck@]YYE]kAcAmBJe@XJqGg@yA{@LoAgBs@?_Dz@CfAVn@J`BRP_@RI\\aCoCOk@UKUyAOmCLuB_@iAAyA_@Yg@?M`AyA\\e@sBMaBZqANUr@?\\m@FqCa@_A?i@_AY{@qCo@e@Oa@sAo@k@LYiCi@i@_@?NvBOJWa@uB?e@]Ss@m@a@gAGMU_@?GX_AUL`GeAMc@PUv@?t@_BWWjA?fAPXOn@Yk@q@?o@b@oAQUXQ~@k@CW|CBvBmARIeB{@FWu@a@?g@hDaBO_@Y?uASs@qBeBa@C}@`@Ue@q@CGd@e@p@?z@d@rB^r@lBfAf@rFUxEaDF}@v@Wz@?pA^dB@`Db@dAbAVRv@BpAQ|Cd@?zAw@j@kCn@qAzAe@~D?RIXu@\\\\j@lBr@`@g@tE?~@bBfDZpBKn@DvBv@lBQxA}@j@g@}AG}A}Aw@k@FGlC]NEv@_@e@s@Fe@s@a@?]XIkAo@FsB~B?fAZjB[`@{@vD{AXORYlC?~@lAh@r@SjAv@BdBrB~DRdB|@`CPhJ^z@NzBN?n@rBz@z@^hBZn@bAz@N|CjAtAJ~@pAF~@mEh@_ALCPn@tAtANp@D~DVrBPpAt@rBUpD~@KDX_@\\K|Ag@h@BdB{@tCCdAVbAZ?f@cACdBH~@`@pAZjCp@FTm@ZUT?Xn@r@?ByA\\_A`ANd@m@^{Bf@R~@GfDuEvAShCRTO|@Rj@xAvB`Br@`Ab@NtBGNk@?q@Oe@^Md@rBrAlD|A~Ag@bA?z@Nl@'],
+            'de-ni': ['ireBg_LXYdBO^k@v@{I?yBOeAdCwB~@HpAv@fA?l@UFU?{As@cCOaJ_AgCKsAuBeEEiBYa@q@UKYc@?S`@y@YTyBfBk@z@sD\\k@@oAWgBfBmBJdAfAU^n@x@GXd@f@?NaA\\U?kBH[fAf@^|C\\j@f@?~@g@d@yBCy@_AuBF}CYqBU}@kAmBb@uEAiAy@k@e@eBY]}@MY`ASH_E?wA`@w@vAa@bCaAj@?cFUu@aAUc@aA?wC[wBRk@z@s@fDKPaHg@cGiBeAe@}@]_Bb@y@Rb@dBYhB~ANn@?rAd@\\nCTNOVwBTXp@KHpB\\?l@c@~@P@wGp@If@{A~@TbAg@Rf@t@H\\{AC}@SMNw@n@NVf@^?CcBRo@b@Mf@Xf@CKqFj@LFYn@?z@`@Xx@d@\\nA?n@HJXdA?FeBGcBOYl@U@mBIQNg@CsATOLk@j@UBz@b@?Bb@p@BLf@v@G~@}@nBMFlB^f@`@?Ar@b@?j@aAp@_Fp@{@?sAo@sAc@Yk@?DzA]b@k@qCUOv@y@?eAOU}@P?YREb@iAB}@uA}CFwAWa@?uBU?Ik@y@_@NQE{Aa@{Ae@Yw@qBy@g@k@?CaAbAiDA_C]sAR]EeAw@Ce@f@q@{Ba@?}@x@mAFWf@kAn@e@dAg@LeAEq@cB]UiAF]j@[w@e@CAd@_@dAe@ZE}AcAmAGuJO{@CcDgAOQXYmB}@wAeAB[`A[YQwAOK}@?KJ?b@U?Ad@_@f@OUk@?YPMj@WcCcAG}@bCiB`Co@a@?wAg@BkBhBa@?m@}@g@?Kf@FlAwDbDUhAw@JUf@i@^qAESiA?wDWmBq@_Be@CQg@V_C@qET}@VUMiDi@aEgA{BE_AoBEKK?sAKU{Aa@_@lDg@|@Kn@DvA^nAEd@s@rAsAhA_@|@FnAq@v@@nAl@vA}CzGkAzEcAzAKdA{AP_@j@I`DL|CcCnK?vDr@nA@~AyAhDNpC^JRfAKn@BhAw@T?hAR^]r@eAn@c@r@S??i@{A?SfCq@tBGhA]dAoB~BgA`@aBbDoE~Dg@|@?hBMT?vCN^A`DV|CV\\NvEg@vDiAbCCtERjAp@hA`InDfC?tBy@GkGl@?vAi@p@r@EPwBJSjAShDWnAgAhAIb@@|FVr@|AXUjAk@Bc@lA{AdBmBTWjC?rD~@`UQCGo@@aDQMEuF_@_BM{H{A?WhACrEJz@JHC|FHnAd@n@@bJLXb@B?xCNn@DfJ`@pB^?DlHHfCVnA|A?YqPCQ_@?BwAfCpFfB?XU?hAHL~B|@tF?v@_@TeAFwHj@Df@~@|A??w@PCjAPp@`@|Gk@bC|@tC`D~@f@`H`@~@Ld@\\Mx@D|BOjA?~ELvA^dAfBCXk@VjB','{|fBmsOR_AAkAn@iDGqBTMRo@DeB|@oCCoAa@YVa@HNf@?^o@fAPl@vAa@hA?t@RBB`@g@dBHfCeABwA~B_Bf@CpAg@~B','asgB{|Kl@aAJyGcA?MqA}A?_@XB~EZ`DFP','szgBcxN?uEWg@Es@}A?ShAFlEXX','smgBqzNKeA[eABqCLQ`BjA{@zAExB'],
+            'at': ['oh{AiqQ^k@d@Bn@g@hAN\\cAhAu@l@Jf@p@^??qDnAsJX?@WtBN\\W^_Ah@mEp@eAb@sBBiBc@cC]]m@Gi@_@@{Bi@Ci@]g@s@Os@x@w@t@yAnCJb@_ADiCe@uEdAaD`@p@n@KCuAVw@E{A\\u@?kAO{@HmCQo@w@o@Si@o@CsCgAgBeDk@uF\\yB@kBcA}A^gA?kAUiALuDb@gAFkAc@qAKcBc@{@c@aBOcACyCgAeEMoBFUV?d@d@h@vB`@Zd@?tBw@NV^?NwAj@y@DkBL[f@Ob@NtACh@qCnBw@l@qA\\oDh@eBG}DDw@Z{@CaBz@uCVcNVuCdAuD?cCYaDBmE\\g@@yAv@qFA{AV}BMaEbA}EG_CP}@x@{ALo@?yN^[P{@AmBfA_A?w@G[eA]a@c@GkAg@_A?e@aAw@EcBW}@iCkAs@o@CuA[cAb@_@?o@gAeAWgBPeFIsKJq@l@oA?gAYmAgAc@O_@?uBMg@}@OLqFg@eC@_Ar@mCFsAh@w@?m@oADYROj@o@VkCOWqBy@wCgBuBm@mBq@OUw@s@[@eDX{@OeEq@FYv@[oAi@CUbAQJaA_B{@GSVCZLzAaAGSx@sAWSy@i@g@aAF{AjA{AGMS\\[?s@_AmEu@eBwA@g@yAmAKWNYv@q@C_Al@Mj@@zA_@hBDjAe@hBOO?y@o@sBWWq@GQy@@w@h@aDvAkAT}BAgAs@w@^SF}Bq@kI_@CIZc@TcBN]Ya@?o@\\W~@c@yBs@_@gCSw@kB_@?[j@[jBe@CUVc@_@_@?eA`AOfAi@z@_Fr@c@lA_BV_@r@I|@iDe@eAgAo@Wg@cA_@MwBL_AjA_CVm@n@?tARjAm@pBAzBOZkAb@_@|DSp@FtDJ^bCzBKVBpAWxEBxE_@jBsApDc@NCh@SBGf@K?SjBi@Z?lB`@jBCx@}@~Ce@|CiAhCw@hEE`CWV?z@dAj@XtCs@Cu@VG|CYjB@tAhAf@tDGtCz@jAKJN[tAIfBFrAhBl@z@jBf@b@hDNT\\s@r@?~@[?GN@hATbA[nAg@n@?l@LZlAf@V^r@xCk@xDSxGQ`Ae@r@QF]o@g@?wAjBiB`GItB`B~@^?\\g@~CBhAr@TtAx@VMr@a@^Y|@c@zDAlATvBVXf@?`Aa@dAh@xA?fA^f@f@hBtDVbA^xGv@pElBdETdCnAxA^jAb@^Fj@jAJp@_@nB}CfBw@hAmClCgBhCxBl@Fn@r@^?Vg@HuA?sAKs@b@q@~@o@t@?p@^Tb@x@?VRjBKh@p@MZBvAm@xAiA~Ag@pBeAKOu@_@?}@lBo@KOlGVdBt@rANnAu@dBiAn@AfARdAKdDNbAeBS?j@t@`Cv@G`@m@p@C|@|@M~MVdDl@j@MrAKnIf@~@rA`@\\f@NvAIxAFbBbAzAb@?B_@LCP|CnAxB?Nw@CIbBfAhDDlES^aABiAdB[zA[w@c@C_@bA?lA^fC[^_AvF?fB~@vACp@WfAOKy@JDzAH`@n@C^[lBRRm@bAOnAl@^f@XnAdAn@x@lAl@zBFhBSo@w@Cw@]aA?MxA^pDaARIWu@GoBjBEz@L\\u@R_@n@a@B?n@N^Q|A@zAiAJUl@?v@Hn@dB~ATx@?~AW`DhAK|@{@VqA^s@z@BzA~AhA\\xBbC'],
+            'cz': ['cgaBcqV\\q@ZOr@|@^?XW`@_Bt@eAd@S`BJ\\Oj@_BdAWfBqHT]@iAXc@jAJh@sB|BdA@p@fBNf@rB|@Vj@[z@iAh@_CdBGh@wA`B_@r@e@NWFy@fBGx@a@hAmD~A}@V_@RcF]K@WRaAv@sAB[|@]vA_C`CoCfAu@Vy@LcDxBiD~AWbAwAh@iBAq@{@m@l@sB?m@h@C|@o@`@gANiBlDgC\\i@RkBn@uAv@yCv@o@J]Zh@f@?dAaATsAPsGl@uDCyASa@_@sB[_@gAe@V_@\\{A?iAQeA`@G@eAl@i@@mAYi@mDOa@a@}@iBiBq@@_B\\}AG_B}@O_@RqCw@qDFcAa@TgBFcDn@S~@J?{AYsC[e@YGDoB~@iFbA{Bd@}C~@mDD_Cc@kCf@WDy@L]P??s@XM?g@b@QxA}D\\eBEcF`@{JQi@yBmBKcCN]b@eEjAa@L[@{Bl@wBAyAO}@f@m@hC[p@cA?o@g@Cw@y@gEgBk@i@}@aBw@Yu@iBGsAJ}@jA}EAwAe@aBn@eAD{BeB_KqB_C?cCWe@}CeAQ}@@oCs@sBeAq@}CCwA]{BiB[u@_AcGq@cBIOwAC@}@yA_CS}@Y]q@GOW?wBOi@ZaB?sBq@mAI{BMCaBBsCdAwARK\\HdBq@lAG~A[d@y@NuBpAa@?e@u@[?Wx@wAJKjA^tAcAtEBbCN?Rl@gAx@U~Am@tAObCy@Jw@dD?x@\\?h@GDq@HCPtD^p@Lr@Ex@gBxCaA^Yd@m@KYhBFrAKRiApAYuDm@iBe@a@a@?o@t@}A[i@n@GzAdAx@b@|@IpHh@dA_@JWl@BxAHJ}ACKhD]pAa@d@u@J@vBi@tAa@`E?dA_@nACtATt@x@?~@eAnBq@bA{BnAW?lA^BCpAt@hAF`CtD|E@x@WdAeAfBaCx@i@`AkC~Bg@fC[d@kAN?xDaAb@GdA_@D?m@_@?m@oBa@W@_Cw@oAqAOMu@aANuBlD[nBCfCdApAa@fAEfClAbC_ACmAp@Qb@?rAXbCgChBAjBRbCo@dAsA~J@hCh@n@iA?_@Tq@pBsAx@oB[_@^Op@AvBy@XGVF`Aj@d@a@b@MfBWb@?l@\\NXfAt@IVk@d@Uh@`@hBCCrFHdBpAt@Lt@IdAo@bBKhA{Am@w@FChARfAo@e@oABg@p@[`Bw@d@?l@b@^CrALb@e@t@K`ABrB^p@lAn@\\?PmBl@CXm@\\wBVBXl@DrF~@lArA`HDnDh@|@BjA^Vn@C^tACbCZpCH~G^lAx@Ob@x@b@?v@zAGf@o@l@ClAPJ^nAv@^OnC~BjAf@x@HxHrBRz@tA?`@iAxD?hALVFrBhAzAI~CVrEb@`Av@J?Zb@rAxAtAf@`A`@Bl@p@nBBaBp@_@f@u@GY~BkAXK^E|D'],
+            'it-bz': ['qczAkfSd@O\\e@DwAXg@|@Kx@Z^?vAy@NYFwANy@x@{BFeBcAiDfA_A`@sA?m@yA}Gp@cAFeAWYsBPEYp@q@J[@qAYcA~@QdFVhBxAdAD^Mh@s@HiBMm@i@eAiAqAb@u@@w@W_@_AQUSS_Bq@i@J{BWeAk@o@qD{Ac@_@Ym@Io@BsC[g@f@U?m@Sa@o@qIUWg@GuAeAcB]h@gAF}@rA_A?w@]gAGkBWy@Ni@AgAa@GmAwC_@?Cp@]zAa@v@mBv@[rBQ^wBMg@NM\\GpBi@n@Iz@o@?i@ZgAVSMi@uBi@m@qA?Kj@?r@P~BfAbEBrCRrAdAvCH~A\\r@CXa@|@OjFRjB[j@EpAFZ~@vAW~AGjBNfC\\dCfBhD~A`@~@h@b@?Rj@dA`AIdCN~A[r@BzAWz@?v@Yc@a@?ST}@tCAtBb@dECf@c@|@?j@pANp@x@zAS`@v@dAFd@j@'],
+            'ca-on': ['}k_Bh{xDZgBCeGRiBfAiDnD}@zBDzMcEbF?n@]vBwEn@uEWaK^w@jAQJ]^yUb@iArCo@v@gBSuJW}@G}C_@}@oAKc@gC[_G^{OfA_DvAwM^Q^xCrAP^]JeDOcEVcAbAi@zCSfEkDG_Ck@{AgCPc@i@_@aFFmCRq@rCaAv@iAjAgF^cFbAoAbA^^cAJwDrA]GkE^yA?}@k@sBKwDoEgK_CuJRk@bAJnAaBzAWb@iA?}Cg@kDb@}@BmBOe@o@wU^aBrDkDn@gC?yA{@iFVcAGeCVmBB_HZaC?yBcP{j@cB}MFiAjh@chBbm@unBjAw@zLqCbJaLRu@G_DcBsB[oAb@sB?cAsA}DZyBbEtAvCaBvAPjDk@jBmAb@iAjAKbB{AJgBoBqDRuBS}HfE_HzLpIf@?BsHZaA~Vut@jAsA~Ae@jiB}Vj_@tOnCDzBnA~Ct@fADj@]~BVvDnAbB`B^xCzHhJzArFf@pDz@tAzBzA~FPbCj@bCG~CaAbCaBnIaUZaBOsPg`@mfAsHe_AgZskAoAyB_BuAcCQo@p@_@fB_AtAgBMsAtAsAc@kGPwItE_HuWg@yCJ{rBg@uAoZgT_CoE_Ak@_BkHgBEw@cAoAwCsBgKoBiAgFaG{PeZwBsG[sC{@aBoAmFRiFZQ?qCwAuB_B_GsAe@sAaBK{AkA_C{A??tAwCnEkO_Do@`C[|D{ApD?lBZh@NfCGnJrAtEj@nNv@lB~BdMVnEnC~CRxB[hA{B~Bo@tBw@fA[~CNhFjArAVhBgBbE_AhI_AfBgAXkA`A{B^g@rAoFv@k@|@SzARhDrARbAY^d@FbA_BxGsBbE_BzAoBJwBjC_@`BoAzBgCrJgBnOC`Gs@jCOvEJ|Do@n@O`F{AbOsBhAgCxGsBdCcBbA{Bb@gAzBs@h@wFdCcEzF{DdCcCrCoA\\gHEoFbFwAh@oAQgDmBkpEJ?k@kC?k@j@sY?Kk@{A??rCVdCz@hAr@lCzCDz@WvBxAjCXwAnEgB~BWjD{@tAGbEgAjHG`CoGVw@lB{@v@cKpDs@`BwAlAsAzBw@lB[DG`Bg@fBsDlBc@v@SlBw@nABjDoApDWbDo@hAwDlCc@rAGbJo@eCNsG{A?kB~C_ED_CdGsGxHo@jC_DrBs@?oBzB_B|COhBg@t@OnAcAzAwCVkGaB_@yBcBmC_D?cFbAsDrBoCDcAQkCsBgFc@wNfFsB~CG`Bo@?kBlB{FPWc@wDiA_E_C{NcFkDDSXCz@_@VoDEk@d@{Aw@{BD[tAkArB?rCbB?o@bAOzAc@n@K`Kv@|D[tA?hAwBh@c@fB?fHr@nDWv@c@zOs@jC_@nEB|DwAfHBhErAzE[rB?fGZvIbA~F_BhSBvIoA?g@\\k@xGgBjI{CfFw@j@{A|Do@h@WxCcBdHsB~UkAbDgBzKoB~G_@hEs@lBC~C[?Kh@BhF{@`OsADK|EKh@w@VOvD_AD[bA_BzAWhAkAP_GfGoBvDgCtAwDzSwAdCGv@gC|DgAlG_C|CsA|DgADKzAk@j@N~F~@Fn]|p@fc@bx@bv@hrAbc@tr@bb@ho@vx@|~A'],
+            'ca-qc': ['kuiBzzzC?yCd@??}BnBP?gAh@?XaBjA?H_An@[nE?^oAxA??m@dAYTcDr@fAzA??wCh@m@?yAT??eEHfAX?DvEdBPNmIx@uBd@HHt@h@??fAzA?Nu@~A?RqA~FGJjDhBFXwE~Dj@?gAd@?n@bDdB?nAcBn@?BaDz@u@hF?t@_ArDZtBnAtDHh@cBD}Bx@|@~A?~AsBHgCtAHNdC~BHN_A~A??gAtA?RkBd@?HfAjB?NcBb@?TiHxA?Dk@xEu@jAnAbFY~BfAz@xCx@??jBnA?nAfAt@~G~B?nBoAr@rBDfE~@|@xA?Dk@nAu@h@cBtAQT}Bx@m@Hu@~CHz@c@nBvCrAHcBpAoBFuChFXhHiB}@_B?eAxCDdEnDdGd@jD~A?nDqA?m@n[??l@hC?^m@xcEGdJ?~CtBdCFxIwG~IGnIiHxDsFnF_CnCsDnEyAzBoCbCwGnB_AjBiQBaDn@m@DqLt@eC?sFrBoPjFoPrBgCnBGjA_AxB}DhB_H?yE_@c@sCHU_ATaBn@w@nEc@hAkBxBYdDkBh@cBz@{H~AyCH}Di@aBu@c@OuDh@kDzEuGRqCYaDiByAo@kBEqCyByLkAaDc@}MoAuDHgJi@aFxAkDx@_HnOvCzCwE~@Qr@|BnAZnAtBjBbIRnC~AHYwGY_bEuA?eG}DoAGSb@K_A_BsBjA}DNaDoBuBOyAkAkBdEuBXcBc@k@eA?i@iA_FYK_AjAkBKaDiBI_AfCeAZ_C{AiCiDiBaF_@gC{DGyByEiAgA{BYs@rBeBk@oAXi@yA_Ac@{APs@~@eDcBU_AiBY_CkF_NyAiBu@km@cn@~@qHnGF?}@sByNoCcMkFgJ_Bw@iT??iOiC??k\\xBYt@kFx@yC~@c@NsBiB_ANiHuAoE~@yC?yAi@c@uAPu@}@IsHu@iFY[YwEeBu@Ou@XoCjAcB?sDeB[d@aDEkF_DsD~BwE~BaQ~@m@d@yAUkM_FkQo@gAu@?s@mIoEaDeA?_B{Ho@{J_@oAoAIo@kDeAgAyA?_AbD_@QOgE_B?yAxCeBpAiBzD~B{FKkDiBGiA`BeDZiA|Bu@ZYjB{@t@cEfJo@tB[dEyAjDiAdIoAfYK|On@lEd@lK?lKXdGzClRN|DxCrOdDbMxB`Ox@lBTzF~@jB^`D~E|ONnEnA|BTbDrDpHd@dEnCbDx@dEtBrDDfAuA??|DTl@xBXDyArE~KnD|DtB`FhC`Dt@nEnElEnBHnPzSdB`FhGnCnB|FhKpJnE~GtB~KiC?o@}B_BuBoFoEkEkB_@m@JwE_@gA_AqA_BGk@oCiAqAoCQuA}Bo@?cAyEeBaBo@cBiCu@_DoCkBQYu@uC[sAqAkAGIuBuC}Di@G?_AiBoEeCgAeEiFiA?oDkBUuDy@u@_HsBUyCsA_AuAaFoAoAOsHoEQeAgAYgCHwGiAoCe@{FiDI_@oAoA[?kBu@m@NeNcA_C?mG_@qAOkK_GoG{GGsCgCuDPiBgAE}DUc@yB_A_@}@iBFe@c@o@oAy@iHeCuB_BaDX{Hc@gAoA??kD[cBd@cBHqHy@?IyAuBuBn@}BDcK{AgPI_Hh@gAIkFh@ePYkOYkDe@gAx@eCd@}F?cIo@{Ae@aMTkDx@u@?kBd@c@U}FzAkBEwEo@u@?mIYiA_A?Rse@Z[UqHdAaD^qJKwIdBuBxCc@Du@?eGuBkKsAiL^yA?}Du@mE?w@XG?kDi@}@^w@?iDi@m@RmIS}B_@c@?uB^Y?kDk@IZu@?aFh@??aDy@gAe@sHy@c@kAeEiCQU~@_AgA?_Cc@k@o@aHeBaBIeKo@oAeC?uBfAyAoC?}ByAiAr@aB?yCOu@s@?_AgAhAu@OgEuDZ?xCn@b@yC[uBb@OyCsAkBeA?_@gAo@}Dt@?RiFo@[iA_Fo@u@iA??gCe@gAiBc@OkF{A}KsCoEEgEeAYN{HYkB?kDOm@u@?c@iF~A[~@yA?mI{A?Cl@kb@??`~K_BfCz@gE?}BkAGoA|@_GfAsBfC[u@y@?u@xLyEvEeC}B_CwGcA{SHeGU}@sAFeApAuCfJyCHNbBtCrDnB~VxA|B~CIh@t@dA?~ByAdEYrBfAZpAx@XxCQtCyAEjBd@fAtDb@rAu@iAtB?|@xAv@jIw@bAyA~@QdCtB^nChBrD_@bBsEdEuAjDUrFZtB~@FBb@_AlBJrD_@tBkBPCnAoAbB?pAh@nAiAt@oAk@{BXObBsExC?|@bCbB?|Bj@l@eE[DnC^t@e@nEh@tBOjBt@pAi@xCeDS_AbB_@fCiAb@eBfC?|@d@b@rG}@d@t@OxAuC~@cBjB{BXs@}@XuDuDP_Al@_DQsAfA{AGCe@rAoA?uBiHxAoD~B_@?d@cBEuByCHoD|BuAfC?nANt@dAHrAjBZvErGt@n@zATnCdDIuAt@Il@?fA~APoBjBkA|DcEl@BnCzAjB_BrF{@t@oBGcG`B_BaDKyANuB~@yA?gC~AGOkDsM_A{ApAo@m@s@sDo@?_EnGoBzQ{BfCyBXeA|D_Al@SjBo@oCuAPi@vCeCb@oBdG_BtB_BQoByAIkB{@kBcC?oC`BeAjBeCH_BeEDmBe@sD_E?ZyA~B}Dn@}B?gA{@_AyBl@iA}BK{AyB}BoC?iEhJeIzH_BXo@aBd@cDb@~@zAQ^oChCsF^gCdCoAbAcBjC_LK}BsAP?oCk@gAo@?_GrFy@gCy@?kEdEyBc@_@cB_AGeEvGYFEoAz@}BbBm@DsDXu@nC_CnAiDjGsHhAwG~AoC?cB_@yAd@}DbBGzA_AbEmGIkBo@m@d@uBKeEY_AyB?_Av@XqAEwGs@yCuCaBu@_Cn@mG~AyCz@Qn@aDrCFd@c@NoL_CoE?gA~C{L~C}Bn@sBH{JcAgCXsDo@[yClBoBhF_ByC_Cb@{Ak@?gAdAkDE}DiCm@oEb@oBYuByASkDo@gAuAIDxCh@jDYfCe@Xy@aF_AGKj@DaF_@eEo@c@_BPHnC_@tDCzH[`Di@t@iAaD_Gc@u@XEtByCcByAH_@dCoAHeAtBu@Xc@aBOgEoBeGKsDoAu@OfCZlE{@bDJvE_A|Be@u@y@PBnCtA|DeCQy@aFyAc@kApCShHu@t@eDc@i@X_@xAXgJi@yE_A?y@pC{CFy@|BuAl@oAnCs@ZeBqAi@sD_CPk@cBCaDeA?y@nAeAQ_@gAuCPcAaDoCG_B{AuAH_AbBDxAk@?iAkBy@cDu@?_CjBoE?y@}@kAeEcAiAeBY_At@DjBbCjBsBbB?fAx@b@o@t@IxAeCt@_@rF~@HHb@oJvGiDXy@~K_EgAk@kBIaDo@cBoEqAy@iF{B}BCkF_AyAkAG_DnCJtB~@|BBt@_@|@oBv@cBiA_@yA?wCe@iAHiFo@yN_@gAoAY_DzDoAhHDxCdB`DBdGnChHs@|DuC?_AxAUrHNhFoB|FD|Bt@jBObBe@_AiAb@{@c@oAaDnAyCtAuKEeGi@kB_BX_AxAe@rFsCl@o@fAkCm@s@t@kA}@yAj@YoAkAXoBqHcAFe@t@EnEzCtMkAjBs@?{AjFs@XuBYeAaFsD|@oAGk@uBcAb@?sD_Ac@_Bj@OxCe@fAHtBcCxAXoAEgCi@yCuAb@O{F_DfAClGeAfCo@Zu@qASuBBgNyA?yAxE_@hQnCP~@tD~A?^w@Hv@dAPB|@dA?XfCtB??|BtD?x@l@HrBt@?Dl@~A?EnE^xA^?d@hFnA?n@bB~A?nKiFKbGzA?b@c@TyAt@GNcB^HUt@?rDTb@rEm@YhJnDHd@w@hB?tBsBh@hFn@Z?|DhCIj@nEnB??nAb@l@zBtBbA?cBnCKpAy@`B_@HIhFb@jBd@t@~Dd@N|B~@PHfAnB?n@|@zA?NpArA??nGT?Yt@BhFnCnCDtBtA??`DnAtB^`FhAt@DrD{BG_C|@YfAHjDi@HEt@_AnAD`F~EpAiBXeAu@iB?[~BiBb@YfA?vCrBd@SrD_@P?nCoA?U|ByCQk@bBs@m@uBHoAbBUdEsBvEUrFe@fA?rDtAfEo@X?|DHfPt@lEyEt@?aBoAu@^IhApAdB?Xc@IqJeBgA~A?Y_Je@cB_B?o@j@?jD_@c@_C?_BbBOjOe@QCgEo@gA_Gl@Ub@?rDu@tB?nEt@dC?pAuEl@o@xAc@??t@_B}Bk@uD_BsBsCFOxCeAcByA?[bBo@I_@}@yA?_AzH_C?UjB_A??kB_@QYcDiAk@eFQyAP[jBiBxAO~@oCc@oA|@_B?u@zA_AeGiCIUl@cBFOoA{AgCo@wG_A}BsHIKjByAPyE|DU~@DrFn@`Br@?n@t@nDPDtDhCvG?rBs@?K~@_C?tB[DeEuBu@UgAyCPEhFdAbBdAFoEd@E|@_@PYxNXb@?`Dh@H?|D~@jBi@?u@xCJbK{@FSl@_@`DO~Iu@?XzJoCnC?rFo@?YaFuCHZ~Io@[_@gC{A?IpJ_Cc@Et@YHDsDOkB[S?oCyBQiA~@kAnCs@nEeAbK?rDy@l@_@nC_BHOeI_B?Ub@_A`F?jDdAb@[j@OdGiB~MuEISl@uBXOtBo@pA?zD^pCeAjB_@vEy@b@yAjFkBP_@hFyAfC?jD_@j@EnCoD|D^nPnElGNxCj@pAK|DZrBx@b@^fCt@xA?rQbBjB_AbBcA`FE~Go@~@i@vGXjMt@tBk@jB_@~IsA`F?vI{@j@_B`So@|BCnEu@|@EbBi@xAUzHi@xANpJYv@[nLs@ZKhH~A|Bn@vEzApANdE~BrHR`D~A`DjAZRnAnJRtAm@nEItAaBrDIjEwCxA?nAgC?sHxCwCNqCn@t@tB?Xu@ThHhLyAtBHt@xAhEj@?bBtGtM~@j@^zArF|@_@cM^??wCnA?_@_LnC~GjB?bBsBz@oCHsFnBlG~A~@~Bc@t@}Db@?Dc@hCPZuDBv@~A?z@w@b@fC~@?Z~@~A?x@wR~AnCd@?HfA~A?^kBxByA?rD^fAd@H?`DxBF^lBi@|@OhHx@??l@~A?jAu@RyAtAFnBhHnA?t@fAxBQDoEbA?NtDzAP?`BrBrH~A?J`BxA?DfCnA?RtB~AF^~@z@?HnNxEk@~AgATfAnC?h@gA^b@JxArD?n@u@?kDz@[hAoCDsDb@[dAaFx@u@D}Bh@gAtA?x@oCjAiJhAwCHcDzBeGbBHd@sDdB_CRwCdCaFxAu@Z{AhEoCdAsBhAe@nE_FtCQhJkFt@gAxF}BtFm@r@u@~Eb@tLaB~Xj@xQzH~ArF~Al@dMpSx@t@dBYhNjZd@|B~DnEn@dEtBrFxAhHhBjDtBvGt@pHhAnCxBnPnBjDdB`Sh@fAD|BXb@J`D^pA?vErAPjArF','kj`Bla}B^yAx@c@n@yAJkDb@m@~EaXjBkFxDmGnCu@h@u@dA?nA_LhFaQdAgL~A{JTyJr@cDNwCdAyCUiUT_Ju@yACuBu@?u@yAyA?uKxL?nCcA~Bo@xJkBtBIbBi@t@?jB_CjB_B`D_@tDeAdCOpCeA`DC|BoAjBUbD_AvCOfEoAbI_Cpb@i@pAeA~G?vIh@t@d@bKtA|B','ue{AjexB^k@?oGOwE_@gAkCI?xCZb@u@t@?~@YI_@}@?qAeBu@IoCeDuByBkDBsD_@uB_Ac@o@}BcC?BlKTxAxJ|OnAhFjCHbDdC','avqBtngCcC??sF_HG~A[xBZtBiARsBjAb@HrBn@l@y@P','{bxBhrlChAwE?aD_@m@yA?o@bDDbG','e`aBv|{Bb@gAIwEyB?_AnA?jDXb@','kdyAfnmCeAc@sAsFe@eEt@?hAtBdA`F'],
+            'us-ma': ['kdqAxqnCl@s@@Uf@gh@t@GE}Bm@I@mFLw@?iAM_@?_@Ral@T?I{XbFMJG@cAJIxDFf@e@p@kBpA}@?g@c@WJ}@p@d@f@@\\uBlBNTWdDO?k@So@_@?Au@Lf@^?R{@GoAg@gAAu@c@}@eAF{@m@]CLW|@_@A_AgA@YoAYGPM?g@a@e@s@]@w@_@?WPw@Cj@qA?i@h@f@xEKt@Rd@n@V?@v@lAhCj@t@?d@NT?f@RTRnBZj@^?DS?g@OUGi@?cAOi@WEMyBc@}@Q?aA{CW??m@_A{BMuCQ}@k@{@uA_A^]?g@]w@@aBKo@v@D?k@aA}@a@kB?kBe@kGJwBoGGWNA|@U?KCNUA{@GIa@?e@d@oEtA{C|Ba@t@o@bCIbDTbAVN^?F_@|@u@P]?g@Qc@s@??XOYn@gBjAe@pEU?i@SUaAMXm@B\\\\?j@e@nBAl@d@b@bBp@lFt@~B_@@QdGS`A_AzBu@|@yBO_AJaAZ]j@ApDgA|AKQDy@uAOl@WHZ\\?JU?sAW]_@?uAlA_AB_@l@kBnASd@gA@s@r@q@tASbBaBbC?f@x@?r@_@?^^bAg@?WPEbAw@E?j@LXGTSDKu@c@@E}B_@?ONqAR[OCKb@e@I{A_@?i@|@IcAq@_AGe@i@@e@\\?^KGe@sBa@_Es@s@BoAO]k@e@?]{A@M`Ak@@?f@b@pANJt@?WBGrBQc@]?YlAm@IoBt@k@?QJEr@Es@eCJHbBYnAArA|@~DhAfBBbCb@n@lAj@PVZ~An@t@Tl@oAzaBGfWlg@tM','uvoAnkiCbAoAPe@?q@cA{Ae@cCCcHGa@U?Zk@@_Ac@OiB@]R?f@~@lA_@DGvAU_@s@?[PIZ?tB`@hBn@v@Tp@vAbAn@bA?~B','gtoA~ghC\\g@lAiEVqBBsFS}@q@S_@?iCbBsAj@Sh@?l@f@@`@Y~AdA\\?FHGdF]nBDr@','mcpA~wgCEoAwBs@a@_@w@?QNAr@x@NrCnA','aqoAtjiCPk@?y@o@?KTBhA'],
+            'us-nc': ['gicAxucDY}lAcDkQRaBs@mBu@_@CaAaAcE?sA]q@?qAoAqA\\_@IwEfBsiAb@s@~@^z@CXWCeA{A}CbHmG|F?R[b@m`AV_Dxv@_aAhA??]X??yBuAmHB_DQ{AFgDl@qFv@K`@oA?wBiDw@{@aA}Fw@Ym@gC{@CQ_B?y@gAkCiBuAyA?eBwDiFUeBmB_FoACGeA{@}BmBaBc@mAS??Ot@??aCkBqOHcFf@Q\\mBt@kA?Y~AO?yBkA_@cIiFcBmBc@qAgCiDa@YcB??}Bm@c@sAcDc@CCs@wBkEq@wDm@aA?aC[i@aAwE?yAO_@o@_@_Dq@qH_@_Dg@}DBcGfAu@`AgFpAsMlHiEpAaBz@wObCCzM`@?Rr|Fk@|_@Kxb@q@~X]\\?b@zClBp@?l@[bDxAp@?z@m@]rDrBnEfIvEdAdBIdAcA^KXCv@S^B`Al@pA?dA~@tDpAdBpBlArAvCIb@k@ZyAOa@ZKP@fApBtGz@JdAt@g@pAHpBp@^tAS\\^n@JrBlBIrDdAbEv@hAZpAxAvAH`Bz@hAl@`CnA`BRrBY~@JdHRtAz@hB`@`CrAx@b@tBt@`ApA?vAz@nABfAlARvD]r@?|@Pn@`AhA','ekcAdvtCoAuCo@MKs@e@g@wCI?s@{@G?aAmAk@iB?kAr@eA|H?uB]g@b@_@\\eA?yAVK@i@f@g@?}B]a@Rg@?wJm@o@WqBeA??iAq@Gg@i@c@?]{@w@?G_@_BoBNC?}DOi@k@?Kk@q@i@iCJEo@uC?a@R_@S{@?Tc@IcDp@GZaAp@?xAk@pFaA~@d@~CExH`AhBlGBfAl@TVr@?xApAjF~@nB?vA~Ap@F|BpAt@lAtAzA?F|B_A?Yr@cAp@Kv@?~BlBG@Rc@?c@^}A?g@^B~BnAr@`AB?fCH^L?','iieAphtCg@iAeAk@UgEW?N}@EcDw@G?eC]?CaAY{@q@Yf@}C?yAjAGhAaA\\s@IsCl@W~A?Z[Df@XJ}@x@e@`A?tBrAZ?pAX??v@f@x@}BJa@f@]`BL~Hf@hD\\l@X??^w@F','cgeApvtCyAK?o@t@u@?yCb@nA'],
+            'us': ['s_}AxtrFdBkAlDUtFaBt@k@DsAlA{@b@oBlAO`AoBdKmCxJ{@Je@~Am@\\iA~DqAnFu@jHF?yAfJkAfAyDVlCtOU|Hb@DoBfA?fAiAtFiBrA?fAnBpB?fA{@xGl@n@kArAGdH|@fG?b@z@vB?\\cAtFFfDxAlDGrJvBxM?dHTxDz@`Sd@fMpAzL~B~JbEVxAt@j@tCUjK`BtIrD`AhAjB?t@iAhCm@PiArA]z@yAzCOhCd@\\d@dNs@t@cAtFu@jBwBrA{CvED|BxApB?fAwBDyAfDk@~AcArGcA~MnBxArAzFe@P{@vB\\rY|NnFl@|ByAhF?fGgJh@oCt@s@vB]\\aB~D{DrAe@lAwBjEc@xAsAjE]`DrAvHLb@e@zFaAfAcAxDsAvBt@Dd@rD]~G_Kt@Uz@wBpHgG|EsKhCaBfD]PoCvB?pBiAzFlCjB?D}FgA]n@yBdEaEV{DtCoFxGe@z@r@bF?lAk@?qAVOrAGtCqAvB\\|E]b@kApB{@DiAlDuC|BsD\\wB]iJ`AaAdEwB~DTvBbA]j@?lCpBrApB?Vm@~A?tFgBrDOn@aBxA{@JiAnCaFrGiEh@gCbFiAjEgGhFqA`A_GfDwBlD{Dn@oFz@c@fA?xAr@xDOtC}FKoCn@yAvBUnFpAjB?Js@`As@|Ed@rA}@tCjAzCUfAwF`DiBu@cTVs@?{DdBoFKyEb@qA?{Dc@e@D}BlAkEjB_C?s@`AcAVyA`GeCJcAlAoB\\{DrAcEPkD`AsA?eCi@]QkAKsH|BuChFwBz@z@dB?lAs@?qA`AgC?eCW{Ac@MKmCpEwFnC{H`DsD`AmCvB_CpB{DtLgJ~J_Cz@r@jB?vB{@`DFn@e@J}CrAk@rDU?_C]?Em@{ImpCxDlC~AOxAt@t@GvgAeiFJgB?}oDc[?DsgBb@u@?mC\\cApBgBpEsApEcDvE_O`A]dEeGjBcAvEgJbC{@vHeKz@sDh@m@KyAb@UDs@h@OVkArAiAt@uCvBs@PaBfAcAnCkAxDUz@iA`AGVs@tCkA\\cAdBcAdEd@vHe@dByApB]xAgBtFkAxG}JEuCxAqB|BqA`A_C~AyAxAwFb@sHrAE~AuCz@sHzCuCjBcEKqAt@{@b@sH]qBwB]?]aA]o@gB}BcAEqAmAaBKkAaAFi@bAcC]c@yAyD?yPkHEgCc@{@JyAo@k@JiFaAs@_BOaAqAh@aBb@MDsAxAyDQcI\\wBWs@`AsLQqE\\?DiBc@{@\\]?iAdEyAb@qBjBNJkAu@_B`DGVkA`AaA`AiF`Ds@rAcExAqA`AuCrA{@rA?jB_CPkA~JqA~AgBt@?PcAjHiB`AcAt@Et@aB|BU\\cAxAFh@m@nCUdByAvBG`AmClAWpBeGrGgCn@gBfAOfAyArAFb@s@xA?t@{@J{@rAkAJs@bCqA?kAn@]KwBh@Ut@wBfDGb@cApBGtF`BViAhCiBzIz@fAcAViAxAGfAiBjEsDxJ}B~D]ViBlAm@bC\\b@aAEyA\\]KqBh@UEkAVU?iErAoBn@??cAz@?n@sAJgB]qAn@uCn@e@QaBh@aBfAG?aAjByA`AoCD{Gz@]i@oCEeKt@cAJyEnFmGh@uClA{@D{DiCFQ_CgAs@V}GsGFo@d@}KhA?mz\\`Am@pKk@Ds@jBe@Vm@`DNfDyAJmDwBk@\\??s@dB]b@uCxAgC?aBlA?rA{@PaBfGqAVk@fA?~A{AfDs@tCbA~D?zCiBb@k@D}Co@_Jo@e@h@s@DsH]W?qA{@M?yA{@Wb@k@?yApB?Dj@n@?pBnCfATPbAh@?t@xAfAT?xAh@bA\\??~Bb@z@b@j@pB?KaFsAc@EwBi@u@u@?EgByA{@WiBgDcDaAWKs@uCeDgA?_HwE}BT?cAmA{@wEUJtC|B\\h@j@jB?kEjAgAs@uCGu@cA{Ck@dBW?{CkEO?s@eT]{IkA{Ok@?]u@OyPN}HhAcInCE\\qBDiXxIyDd@kE~B_BLWl@eB?wEbDgDjAwEj@_H?wB_CwBEqHbDaJlGeNdHWj@u@?_BrA{LfF}W~IsGt@K\\kWpEkEGW\\kBFaAz@_KUi@j@wB?uFcAgD?EbAQ{@wE]c@yA}ByAWqAyDGgAnBi@?KeC{FeDeB?Ee@qB{@}EFEs@yAyA{Ce@KmCgAyAyA?E{@_BwBkB?c@\\Ez@WOiC}GqBgB_B?]wF_BkD{CkAqB??z@c@?K_GaD}FyAmKmAO?yAaAwBo@k@eB?mAwF}BaBwBgFiCO?z@u@e@E]t@]?}Bc@sADsD{Ck@eEsHgDGwHaBoLwJgGiI}BwFW}Ci@?sAyHKsLn@gFn@Gh@yA?_CgDs@gAkAoFs@gDwBeB?i@cAaDwBmAqA?iBsD_F_BoGi@{@mA?{@aEmDsDt@G?uCeBoNDoF\\?~AgF~AO?_CqKmGsGoJcCU?_Cu@m@gAuCc@EcCoGi@cDo@{@?gCwBmK_EcAyMiA_Kr@eBl@Wj@cFrAgMjH}HtCoRtCcLbEwEr@i@d@?xDb@z@yAjIeBu@mD?Kl@{@?o@j@]vBcFEsAz@De@pBkAEmCyAs@gGGEd@iFj@Kz@}BUE\\KcAuFVKiBmDMeBr@wB`ImAjAQvBkBd@WsAz@]jBeCVsDkHGgDfCc@_@kB?K^aDOyGdGqEEkEj@gAiAsD??cAyDUKcAnIj@?oBnCr@`DF\\M?_CbFLDcAPfCtC?zFcEz@E?oC]EfAu@ViAfAm@b@r@hCFVoFsDFQyAlAd@`DGDuCi@WvBExAhApEe@JuCaA_BpB?J_CPr@`AFE|CrGhAP`BlATVbAzLnBhCbAbFNnFaBVqA\\??wCgDqEcC??rAcC?]pAc@O{@k@WgCcCNwBwBt@GtC`BjB??uCuCqB}BUeByAcC?QvBuL}J?{DaAaBcIcEmAqA{FyAcCyAqBG?c@eBu@sGGaSjAWT?~B\\TgG|GoCTcCtC{IE_Br@?cAlA{@?yAt@]`A_CdBk@?eDi@qAh@GEcEVc@n@O`DhBtCj@pB?\\]DuCmAyEyAaBaAEKu@yAyAaAEgDqBuCiEu@?yAmGaA?WqBu@{@gAs@qBMEsAcLkH}`@wFyJMmALu@bA?fCxA?i@tGu@uDyA_BP}Ct@??oCsAgFPuN_BgK?}Fc@sDiFmWWG_BkLaA_BQmDuFuRwB}Ko@s@kB?]xE\\nBh@?VvB}BEc@xA?lC|BTVnCi@D{@qAkB?]bA?~Bh@dCjBfCDhA`At@hCbHb@hMKjPPr@`AF\\bAc@~Ei@l@?|CVDE|Ct@NVfFsAs@i@wFaAcAkBwFc@oFaAk@Vu@EsD_Bc@QwCqBgBb@G?iEo@gCVk@?eDi@yAh@_C?eCo@{@EgKWc@?_C]GQ{DnC??_CaAyEi@M?iBiCqPJsDsAyAkBm@JsDaAwBb@{@?gCsAoB?aFgAkDyA??cDgA?c@oCsA{@?k@bCGjBbAD`ApBlDxAzGjBUW}Fi@u@KgBxA`B?|BvB?t@iAPr@dB?P]?}CqB??{@_BuCKoNuFF?~Bb@r@qBTKbEu@oBc@iF_BqAWiEh@??gCaA{@c@gBQuGhChAdB?EkD{CqAsA?Wm@wKUcFnB{CvBeBpE?dHb@b@jB?rAoB?mCc@m@rGs@JwB`AOz@xArAbI]zHkBxDaG\\i@t@?`AwBUyArAaA?{CbDsAFmA`B]dCeB~B?nB_BNQgCsA?{@oBqB?o@_Go@c@?yA{@}@?c@aD?KbAo@??lCn@hAo@jAwHbAgGcEkBMQaBcCcAu@qA}EWmA_BQ_CsAiBK{@u@Mu@yAwB??pAc@O?gBc@e@c@cDkEGmAbAkEqFKaAnCT?cA\\??mCwB_CfDm@DmCwByA?iA{@e@?uCc@??wBu@W?eCyAcA}EqAb@G?oBz@??aB\\GWyEWk@mA?QiBsAe@EaAu@u@iCMEz@mGuCEWxA??uC{CiAKkEb@k@z@?Dr@dEGb@iA?gCc@oBcC]Q{DiCN?m@jBe@t@yAErD\\bAhCTn@uCEcDu@m@cCTE{Ci@u@yA??oBgA_CuCNkBvB?gCvBMhCsA?eCkBqA?cAc@UDoCaD]EcAyAE?cAt@cA?gC{@]Dc@fD{@?_C]e@kH?V{Ho@k@b@?Je@EeDyAs@?_Ci@?kBkD_BcA?yAyAgBkHLyAnBcCbAWt@mA?yAfBwBl@WdG`Ad@VbAqEdGiCqAkBGmDvBmA_CgDN]r@Q`Iu@fCsAjAPxAu@hAkB?mAcA}Bd@{@cAaA?i@t@ueAr@c@`BsAhAo@`BqBpAgDpIgAjAu@`EPdDvBxAKdGvBhFJnFxAdGoCtGqHE]b@o@dKtm@tn@rP|BhCpFdBTb@hAzCxArAFVs@lAUlA|BrAU`D\\h@gBb@?xAhAhChFfDGvBhIrD`F|BpArA?hCeDJz@mA~BJnCxAj@hCGt@jAlAFmD~Ac@rADxAfApAPxAjBnByA`FDlC~ApBVnBn@?h@kA`GzDrA?\\vrDQr_@~GfVfPfYnFlGvBpApBfKbCxEvBTrAzGlA|@vB`EfYdSfAhBKbsBh@|CdHhXn@?xJoFxDMzCb@lAqAdBNbCqFpBl@bCdDjZtkAvHv_Aj`@xfAJjLaJzWaDvB}Ez@{Is@iCyAaAaB}B{KkHqIo@mDyAaBkEyAqBU}BTyGeCuCGm_@sOoCDmgB|VmA\\mArAqWzu@QjHyJcHeBGkEbHPpIWlDpB`EeB`BmANcCtCuCd@kBW}B`BiFqA]hAE|ClAjD]bA?~BPjApBdCE`BuIzKkNlD{@bAqo@vtBse@haBErDxAbMlPpk@gAfV?tCt@hEu@fCuC|Bo@pBb@hXVz@i@fCh@tGc@bAqBb@]bAyAG]bAPdDjBzGvEtKJzDb@xAWbADpEmALQxEsA?sA`B]`FmAnFo@z@uCbAWr@JxLt@rAbCUn@nBkEjDuCNgAr@WlCPpEWrAc@e@WgCqBl@mAhMsAhEWlOPvFn@`FrAL\\z@n@|No@jA{Cr@c@jA]vUsAj@c@z@PhMc@~BqBxEo@d@cF?yMbEyGb@o@t@mA|FD~F]|ClVLDrwt@]N?dCt@?VvBjB?\\M?cAvBGrA_CjE\\{@nC?tGhCxDrAFi@z@DjE\\b@pB?`Dk@n@m@VmCt@qADwFt@m@D_Fc@e@oC?]T?pA{CNQoBc@WpB?z@{@jB?Jk@bCUnFbDnC?z@s@\\vFz@r@DpE_BvBsA?JpEvBdD?xEo@LEbMi@|B?jPW|CmAnBsA`FEtC{@bEaDfJc@dKDd@hC?`AyAt@?Vj@vBE\\z@','e~s@lc}DuCM]u@iFs@eQuGkToNkHoIeHqMsAiFaD]EwB{CyEcCwIsAqBc@aE{@oCcC_Fo@GQuC{FsLc@_CeEwEwBcEsAO?qA_NuV}B?wBmCcIgZqBgFWyAPoJu@]?cAgAeDu@oJDqLWmDlAqI`G{SfAkHfAaM?qEeBoFEiBh@e@`AaE~AuCK_GsAOmAwBwBFQfC_BtCQxA?rDn@r@]\\KdDWe@}BO{@aEc@U?yAvBDlAc@EuDu@gBEoBVu@jENDeD`AU|BT?eGb@GfAaIlA]\\u@VjAz@\\?~BlDOrAyAn@_CViEz@yAVeG~AyBE{Ch@sA?yAb@`BpBG?kDaAiEeB?KfBQgB{COKyAcCM?_CbC??_Cc@G?oBo@e@z@k@?u@hCVz@}@?xBn@pAjBF?oCu@oBQeDoCgF_Bs@?cAmAgCo@?QyAkB??tCb@z@aA?Qd@{CUE{@c@G?iAh@u@?{@fAk@?{@n@?\\hAjBGb@_JrAcAn@eGnCqAPu@jBUJqAhCnBxDF?_Ci@qAwEuC?cAbCaBK}CcCFc@e@KoBwBqAqEWc@l@Q|CmA?wBtCu@LK|GaA?WfJcCFQpAo@r@c@dD_Bl@KwCmA?z@oB?}CwB?sAjAK{Di@?u@cAh@qA?_CyDU?dCW?K]gA?WyDiCG?pAgA??iB]{@aDEQz@i@kAwB?JlDfA`Ah@`Bh@?t@vBi@~B?tCdBd@t@~BnCL~A`Bc@l@wB?PvE{@\\WUb@s@K}CaA?WiAaDsAKuCu@iAPm@~AG?eC}BOW\\kBs@qB{DEsDoCwNEwE~AuD]{GVGt@sDK{Du@qAaAUPcEPkAlAMb@gCh@hJpBTKsPh@??iEu@{Su@oC?wB_BcLoCqk@\\aJtCwQrDuKzCgFJgCrDgFfAOt@aAdBwFt@d@|B?xGcAh@cAWmGxAwBPqBz@yAKcHgGmOgAUc@qEuCUE\\gAyBK{Cz@WWsDi@]cC?sANi@j@c@iA?yAu@]?e@h@Oi@_J`DwFt@wB?kAbCqE~DkDlDcApBsDh@gCzFNn@iBnCuC?aAn@{@hF_Ct@oCjBMJm@tCNDmCQe@gA?KkAh@}FpBO`AqAvBFVm@fAGpBgBVsAn@F?bAz@j@bF?VgBnLd@xGlC`Dd@n@bAdHOdEr@~A`BfGUnCuCxDkA?uCaA?KcDaGsAPqEnFnFpBt@Vj@n@?Jr@h@?PjAWF?lChCGfG}C~AyAPyAdB?pBiADe@bFkAzIyDb@sAjB]h@{@dEUtFaB?_CqB?t@c@rAOEfC`Ge@jB{D?mCu@qBu@Mt@_C?qAfAOjBV?dz\\o[|GwHz@','ikcArutCmDwFuCE?u@{@E?cAgAe@}B?aAr@aAtGQwBt@yA?aB`AyA?mCWUP}Ku@{@QgBgA?EsAwBk@]{@{@?_BgCEwFo@?Ek@o@e@iCFEm@gG?DaEh@?VcAtIiBdQ`BdBfG?hAt@TxA`JfAvBDfBfAVV\\?vBhCvBvBL?vBu@?kBnC?tCjBFaD\\i@b@?~BrAz@`A?','}{y@zpoDwK{Kt@qElAiBpB{@J_Ft@{@DeDpBr@{@d@ErDdBbA~AlCt@lGaA|Cc@hF','m{n@jz~C?kD{@uGmAoFc@s@c@??}Cb@??gCo@e@?eCW]qB??nB{@T?xAeBpB?dCnC]]l@DvFfDb@VfGh@Fb@xD','olaA`ijFb@eDEgFb@?t@qA~A{@`AgC?_C]MKiBo@cAE_ByDTQnB_B\\?nC\\Tb@xIaALQpAu@V?dCh@d@b@vB','kieA`htCkBqBc@aE?iFu@??eC]?KyAaAm@?e@b@yE`A?dByADsD`Dk@Vj@yApB?|BrA\\?rAV?b@fBwBFaAlCPxIb@tCz@l@{@\\','enaA|hiFh@aBvBUh@qB?iIu@gBQsEmAiAkB?c@hADzDz@bAgAlC?nCi@bD?nC','gi`ArufF`A{@b@kD|BD`As@JiEb@cAQkDuC?mDbD{@`F{@bA?dG','esoAhihCbCqID_JQ{@i@MwB?}ElCQj@?~BvB?rAl@]lK','}dz@x`kDkKs@wH_Ch@{@bCs@~Ar@bC?pBk@`AcADiBfAM`AsAb@pB]z@?dCt@nCo@D','wl_A`vfF?c@bIsD~AoC]{G}BLwEdHyDdCEzD','myx@hzlDQ}CaA?]aBgGyDiLOuChB?dCdB?n@s@zFm@bCjAxA?Dd@hCvBz@?VpA','sts@nn}D]OWmCmD?E]zI]vETz@s@`DOxMiEzFs@?pAsA?Kr@i@FEbAmATEr@aAE?m@eB?qQdDo@e@kB?aAvB','avx@tnxDo@e@kB?QyEqE_BEyAtC]xD~AVjAdB?b@{@?eDlDhFc@hA{@d@}BG','ibuAxueCz@mC`A?\\yA?wCmAqA}B?KvBQk@oC?W~En@xA`AjA','u_z@fllDt@wJPeGQuCeB?]rKu@fCJnF','_okAhgtCsAoB{CM?m@o@??]t@G?_CkByAt@Ft@jArDnBhC?n@{@xA??lC`A\\u@?]t@yD\\','qeo@|o}CDsAb@M?_CaAe@_B{GwB?DjDlA~B?`Bn@tC','gwv@hl{Di@uCsAoBKaBaAcAlDF?_C~AnBPpBrAvByAhAWnB','{|_ArrhFlA{@VkAEsG}B?eBxDJ`F','yciAdrsCtCk@DgC{CyAaDNc@r@JjD','iox@himDEqE_Be@?eCsAyAkB??dCrAxAh@??nCb@L\\xA','}hu@tc}Du@?W}C~A]?sDiImGvBhA`A?Dt@fATpBfClDxA_BT{@jD','sioAz|jCPUQoFwBGcCz@DlCpBbA','o|tAldeCJuCWyAiF?EdDV\\jBj@','w~y@bemD?yA`Ae@?mCqBu@qB??nCh@b@?nC','krhAt}mFWm@yA?J{@fAMt@kA?s@`A{@tCUKr@u@d@c@zD','qvw@`zoDn@}C?eDqB?o@lD?tC','q~}AttnFaAGxAoB?oCkBEaAj@gAcAD]tCFJk@xAWDtCjB?rA}B?pAu@r@?pAkB?gAjA','ihiAndnFkBG]_Ch@oBt@m@h@d@?lCfAVo@T','m~n@`o_D?]rA?EwCmDMQzD','ekr@ha}DEwBrJiAo@vBeHF','ks~AfnoFb@GQqEwBU?nF','mes@`r_DeB??s@b@?KuCeE?Vs@fG\\K`E`AF','suw@`upDP_GkB?Q~F','utiAvfuCi@En@aB?kAz@yAKsD`AaEi@`M','s}y@rylDKqEeB?DpE','sgyAxzpFu@aAEoC]Ut@eDt@d@JbAu@pA','a|x@vbeDsA??cDgAkAh@U?qAvBlG','kfv@j~{D_E??e@|BMh@_CjB|C','as|AvgnFEs@jBUJeDlAxAxAF]l@eEr@','ghy@bkvDcFgCDk@tC\\z@hA','ywzAnkqFo@?PyAxAU?wB\\?h@lCQ\\mA?','oe{AfsnFkB?n@sDrAjA','cbiAxfrCu@?o@yAgDs@WaBtC~BvBr@'],
+            'jp': ['ax_Aer{FNaCo@uBeBgBiAK{BaB~AYNl@dCRx@iC?y@j@?^_ARj@zAYxAl@nA?^f@nCMd@_AbCs@dAgAOmAtCgB^?Rr@nAY~Ar@n@fB~@MIgCuAaBo@Ki@mBeDuBYuCeAgB?{Cz@ERm@~AfBDr@xB?j@sAr@LYcDo@eAi@M?sAu@{AuAEi@e@uB?sCdAk@`ADnD~@fBe@rAy@gAIy@oBaAo@?kFhDoAoCs@k@x@aAN{Cx@Kn@aBjIg@xEwHn@QtA^r@_@JlArBzE^LNlAd@X~BSXg@Jr@_@R?x@hCvG_CRo@x@?fBn@fCUzBtBs@dBfAbE^nAy@~@xAdAFI{AhBL?mAu@uBiA_AYaAuAe@u@aBcDDn@e@k@cFnAE?{@o@y@yDmA_@_Ay@DKfA_@m@oBE_AkJ~CzDtAYTr@n@?r@g@dCzBnAEUXJ~@~ALrEnEj@?hBlANl@u@j@d@nCiA_@{AJ_@zBJfAhEa@^e@EaAj@?^k@hAx@nA?t@aAhAY~Cf@Xl@jBJx@YhA{CzDuCh@XnBKnDfA~AlBi@x@K`CZr@b@?nBaDJd@h@?~CsAIeMr@aBtBs@TiDeAmBiEe@ElAy@j@Uz@iFfB_A?_F{Ar@_@j@uDhDMnAsBdEgAxBXhAx@nAKzA^bB`DjDF?aA{AmBO{Ai@e@uAqHcAmAeCs@EmBoBoCs@L?r@uAEu@fDiCsAo@oC^e@DsAr@s@jAM^{EkEgA_@g@oBLsAm@_AyA{B?iGuA_@fAoBXeY}G_Ay@yBYo@mBi@?{@r@?oBc@e@o@Do@`BoA_@OuA_Cs@eAeA?aB_Es@DaB_AgC_AMKl@i@e@_APo@eAOuBy@DK|Fy@`BeBm@CaD_AEu@^?r@t@X{@^?x@d@FIdAo@eAo@DHnDuAm@Yy@oDaAErAn@tBo@nDNlASxAb@fA?rAc@rAoCL^s@EgCe@MO_AsAMXy@EaAsC_AeE?oEfC_@tCH`Ed@`At@RbBrBJ`AK`Do@r@i@bIe@r@cEtBkCD?rAi@s@eEy@o@?SfAoBaBRyAz@g@n@sAr@Dj@_@UaB^_A?mAiA{B_CsAxA??oCuAs@^e@NaB^M?s@Oe@cA??{Au@uDn@sBn@fAtAYEuBy@YnA{ChAy@h@uDt@{Ah@EIx@tAfAbAD?mA_CoEiA?_Br@i@KOaAnARrBy@IuDYm@r@EJgA?y@kBSOgB_A_Ai@??rCh@X^zBy@f@_@~@EtCc@g@{FRy@gAo@KeD^S_@^?HgAe@gAo@y@cA?[`AiAaC^mAI{CNXxB?hB{AjA?NzAxA?~@~An@ETiG{BS?x@oB?YsANSOaCd@?r@_BImAoAGe@zBSuCkAE_AsA^Y?s@s@gB_@}GrADs@^BlAj@z@b@^d@?N_@Nj@h@Rn@S_@gCtDXHgAsBmCo@De@lByAQHuAeAgBNYOsAiAKy@^eAmAXgBj@rA~@E?{A_@mAeDaD_BKe@oCzArAb@??s@cEkLhA{BtAm@HmBo@DTaFkCgA?mAi@?i@aAo@?HyAYmBe@aAiASuAsBEy@YGHsC_AYTuBoA{AHmB_@iHN{AdE_Kt@s@ByB^m@CmB_AoENuBu@DE_Bs@??gAb@_@NuAjCYbBLj@fArAJjGpHr@bFzAlAn@?bAoCzAY?e@~@g@?zBx@EdA~@n@?XgB^YnAhDnAMNXn@EH^nAESaCXy@~As@~@gB^?d@iDrAgCTxAnARx@gB~AKjAaBxBsKT{FnAPRy@Oy@sADo@m@k@sCsBoCu@EO^_AmA_KgDuAaACmAu@s@EgAc@Q?g@u@KImAkCG_BzAOYZSBy@Yy@eAMs@l@u@aAo@gB?eAy@uAHmBiAEBuDy@mBeAYdAGImDNd@b@?j@s@H{Bu@yBcCP[e@i@?Il@BaAcCKUlAi@X[aAoCEDfAn@xAh@?Nm@ItAuBzFsA`BO`DeBFi@r@{CYiFoE_BSIY_AXkBgCOqFjBfAbD??r@t@?x@S?y@c@e@rEXjAuBb@uDsBLOr@u@d@yBYb@EjBoCBaDSgAHs@d@??k@Oa@{@ES_AN{Ar@y@t@R?x@x@r@zB|Fo@~@?r@bDlBj@?UoHyC{OUiFH}F~@oEs@oF?gCXcDhBiGJgCu@Me@tAsCa@kBaDiBsA_BJeAe@sCeIuB_@El@yBgBYs@?gBk@{A?mA^aCzCgDEtExAr@zC_@h@l@xDJnA_@d@d@tB?b@y@t@DdAeA^gB{B}DTe@I{AuARyA_@eAaBeDyAY{AoDEu@Xc@lAeCYUx@_CmANsAcEX_AsA_AiEe@}E^uFhCuB~DQC}DoBf@[g@?yAyB_@_@^ElAs@d@Ef@eD??gAcB?UXIyAoAaCoBYoA^e@g@NeAe@Yd@aBo@sA_AD?m@~@sB~@mAtAY?j@bDbDjAtDnB?OlB~Ad@RtAn@Gd@aCh@Fn@g@z@rArALjEy@rAXn@aAZbFhAE^{Bx@EZm@OuEeAgAiA?uAs@iA{BOmAeBgAH{Ei@_@DiCuAe@EgAi@e@eGa@iCl@yD_AuCuBuF}IImATG?s@u@sCh@gA?s@_Ag@y@LU~@_CfBcLdH{G`C_FXoBoBsH?oFsC{HaB_CgB_BSyCwH_Gs@_Ae@iHMeEy@iQXe@^yBSoCz@oDxBkCX_CEcGsA_DmBeBaCu@DIr@u@g@IeAtAa@?yA_A?u@g@o@uDEeAt@mADgBbAJ^gAz@?Bs@z@eAEs@iBa@kB`@S^BmAi@?_@r@DxAk@?Iy@oADHmASE{BD_@XN`A_@^iAyAuAMSzBeA{BIgAoA?kAfAcAmB{BDIgAn@QTuAuG`AISxAy@?aBiA??e@kAP?iF_ARIs@y@ROgB{@Ds@rA_@_BeASE^c@mA{@?YDI`B?gAu@Fo@gByA??d@{@DYe@EgBoASO_@y@DYl@_AmAeA?u@lAsBMXtBiGy@{FdAo@l@_BYoAXS`A{BrCi@?y@eAe@?u@d@_@zAo@{@yAR_KvGeEhFNfBs@~@oFtBuGx@eL^yKe@yFgBeCMEz@nBlCj@nDeAfD_DnDe@hEyBnDDx@xBJdChCnC^X^xFl@NXnC?^y@?uAiAyAOoDe@_@N{DiBuDoASTm@xCaCdAEn@r@~Gx@rB`AdA~AU`A_Al@c@zCo@?_A~@e@hDhBr@Dd@h@?Nm@zAXrAnBYfCuA~@cH`AuHJu@lAInCtA`CoB`Cu@tChFd@TXDzB~@?RmB~Am@tIr@nC~@h@z@CxAhAlBi@nBBrAn@rAzB`ARr@j@PHz@~@lAnADH{BnAs@tF?xB{CtERhAl@nCPzEtChBzCuAhE?r@jDE~CoB?aEeAsAEaAtBoDnEmAnLRxIfBjA`CbAf@tFd@tRhFhClB~DpFdMtF~NrA~@f@hGvIxA|ED`ChGpLnBlAzI`CnCtD~GnEhBbFxD|EzBhFE`FtAtAnCvHhCdLx@pJn@lBz@z@nA?xBx@nAfBDvH{@zC_BtCo@PiDyBiG?k@^iBSI`A^j@?nC[x@iA_Ax@uDi@a@YmAk@?yAmAYyAH{CuAaAiA?_@r@y@Ke@g@UmDcDJe@zAHlCdAhGhAzAjBhGO`CxAnFhAfAtBKt@x@rCr@zAEEaBnDD~ByAnA^tBYnGfChDzBnMjLhBhC^~AdDbEX`DjB?rD`DjDlA~@tAhADhAmAdBDtB{C~Ay@~Dx@eDXe@X?r@jAzBbE_@ZrAK`Bo@dADfA~By@DfAx@?Er@i@^?r@XfAn@JSzArAlBN`BiBPNz@i@?Oj@eAE?r@nAlANtBx@j@Nr@c@tAOm@k@?_AlAyAaA?mAeB?cCnB[rA~@vGj@Pr@zADxAxAfBi@bFH~LSzBnA`Dh@bD^XNfCx@f@ZrAh@vHYtCh@`DTbH{@jKnAbGjAr@O`CeAhCe@JYYe@sBs@XHfDYD?l@^zB{@fAIlAd@?NdA~@l@BtBn@DThGdA|En@MNhEhADt@yA~C~@hA|E^D~BhF~Al@hAxB~@Rt@`DhEvGt@`Ax@J?l@~AxAdCtDHr@zAXhAvE?lCd@^K`CtAFDlAhBd@tA`Dx@EhAzAz@?NzCn@PBf@c@?{@x@NnEtBEoAd@YnBXlCu@f@C~@b@x@zAXHgCN`BXXIrAtCx@rEgBzBzBxB_@NaAtC?b@R?f@n@??x@_@DCl@HbGnBrB?hDx@~@Cz@nA^b@r@t@?Ng@nA`@tB`Eo@r@HlAxA_@^gCc@aA~@RR`D^^s@?UzAeAES~A~@RBlAt@Dt@zB~@?Hs@h@Sj@tC~Ax@[fAiBLi@j@_@vEbCXDdAt@`@rAg@z@mBhCd@eAX_@zBJ`CkAL?r@dA~@e@l@N~@iAFHlBn@??^n@XNfBjBLb@x@jA?Rr@j@DKx@','grqAy}oG~Bs@nAoDxBaBz@aEhF}EtCSx@r@dBKXxAxAXtBfB~DfAdBDnGgCh@aBIgBb@sBCs@oA_@oA{A{@}Fi@eAiF?{@a@iBiHyDmBXaB~@x@dASo@oFrBwIOuBoBsCi@oDeARyBfDeA|FcDfDeAzBeDfCo@`Bn@jJcCzCoBhGu@z@_CJyDmA{D{CcBuDN{COaEXuA~GqI~AYd@_AH^hASZyBe@mA_D{CoA{CImAuFgLeBwKZwHrAiFjBuBhA{CNoEdEiFnDkIn@gExDyKhBgLjDiIxCuCXuByBk@y@gAeDy@_IDuBg@yPeMoB{ByDqH{DgEcD_I_BuGo@}FHm@nAs@h@{CSwHh@uEO{Ci@?kAxAiBgBHy@dA?t@mBOiGOa@oA??mB{@y@YuBi@?OzAk@Yc@oFu@uAOuGXaA?{BoDmAiBmBDaBk@eAOaBi@g@OsAu@Ei@fCXbFz@x@^lBhBnC~@Xo@hHe@FTa@EsBc@?{BfDiG`B?s@u@s@OyAy@GiAhC[zDoCfDiCtAiCmAoB?kB{@iFoFoDy@eD{CsCEeBx@?fA~@d@tAzBnCfBxChHhHxIjBlDEjJy@dK{@tBsAr@_@x@kCRSd@NfB~Br@r@z@Oj@_@E_As@Iy@o@?i@xAKpH_@?s@dJx@Ex@}Gd@j@EdHc@~A_Br@H{Cu@?yB`MeChHcClB[tBoA`BYxAuEpHo@lBcBrA[fAcIlKkBlAi@rAoGnDyNzPkFpJ_C`Bc@lAuAr@ErB~@rAnAFn@fB^zEiAROlA~@r@dDShD`CtEEbPqIjFy@nHS~IxAbEtC~Af@tMa@hEr@~AfAjBzCrAvGzCfBxAE~DuAdAl@xA?nE{CnA?dBl@xEbFnAlCXfB_AhGSXk@Yo@RdArLy@~@o@zCkBzBoCpG?lAzAdABtCtC`AtBS~CuExAuAhCeAdE|G~BlA^x@~AJT`@kBxB?fAzB`B^xA~AfBn@pIbCtA~Da@nCR~DfC','wb`A}x`GHmAs@aBNmBuAuAiBuFO{BRm@dDXXs@ZfAr@D^mAOmCjADhAmBT~@r@Lo@d@DnDdAEE{A~AFNmA?x@nBYUx@J`A~Bd@BmAy@_@NmAhAg@jCl@nA_AKoBy@XDyA^m@EaDtDtCbCM_AuDnAmBDaCo@aAXQ?m@o@g@d@eAdAa@RmBOe@oA?oClCs@?_@aBoDRuBe@Ym@^y@E{@_AEyDmC[oBy@Ru@gAoAe@yA^uASo@y@^K?s@cAaA[{CoBy@yB}Ge@uEn@gBd@kGtBsAb@sBnAg@tB{Bn@?HmAdBy@UmAiKyA_CgAeAsA_A?S{AkAy@i@DuAoEyAmBEs@y@M?y@e@SCgA_BaEe@?Y~@?zBkAyAiB?_ArAoAl@HdA_@LoCScCmA_A^_Be@HfA_@D?l@x@rAClC^`AuArAD`BoA`DeAK_AlB?l@x@x@cCf@BrAjAlA?`Co@`B?lARdAnAr@jA|DrBzCy@|G~@S~AgCxBYzB^hD`Ee@rLTtBn@^h@nD_@~AyEnBeDfD?l@j@XBfAn@??aAn@LZrBnBnDrDd@JtAhDj@dCKhAd@nBtC~@hExDnDzAhFn@x@h@nEn@RTxBrBbD','}br@qgxFdBe@~AD?oD_Am@ImA_BmAeAK?fBUDcEmBH{Di@?oArAoCr@K{Dc@MOy@kCgCSuD{A?c@a@[mDi@m@yEoCoB?kDbD?r@jDr@h@rAxAx@z@zAbAJn@rAJzAuAMYl@BvFnEa@J_Bh@g@~@l@hAhE~A~@NzCtBLnCg@x@^Dr@tB`AHx@','}yhAq|lGd@e@?uBi@sCoD_IkAQsDaCuB??nGyF{BoFe@HtCnBdAtDvFrClBtBl@nCYU{Cd@Y~A`BtBDXzB','adv@ye{FbAaENxBzEsA?sAh@YO{DeA??{@sAL?y@k@M_A{Bc@?k@`Ay@g@EyAcFoF{@cE_AEsBx@KzAnADz@l@uAG?l@dAnCxA~@e@l@?l@z@j@?tAh@PHnCt@r@~@tC~@MNsATDKnF','wt~@{czFh@{ASuDr@k@JgAoAm@kA^?YZ?OuEu@?_BlByAEEgAu@k@o@?TmAoBYXaCt@?DuAkAEIy@uB?yA{C_@MuAXd@nCiEs@{CXDx@~CDH`@dADHfAnBDj@zBhAGtAf@?d@^FOfBbAJJ`BxA?YD?r@r@x@j@nB_Ad@NfBbARnCYNfA','araAmg{FE_Ah@a@SgBkC_BcBMUm@oAFyCiDo@?[f@yAMu@XsBaCuBs@uF_@o@l@J`C~AlAH`ChCx@jA?Ny@xBrAhDDn@zAj@?X{C?lAd@Po@RN`B','g}aAi~eGdAm@Nm@n@?Ns@b@?O{DcAaBeA{Ey@DeClByA?oCgBk@_AcBg@o@s@oAXEtBhBrAj@tBhBx@x@lBjFtC?lA','mmz@mp~FnEg@?mAo@k@IgBo@a@iDRkCgAI_AeAEc@g@oBD{@k@sCJU_@i@?oBr@?fA~ArArADNf@jAX~@~@~CYxA^xCzB?l@','giz@yr}F~GyBTmA[kGcByBuCs@y@?u@dAOlAoBbETrBnBtAH~A','}ln@oopFnAkJCaBeD{ByADk@nBIlCo@r@?fA~Dl@?xB','wueAobcG~AaCNaEeAYYmAoCG_CzBEl@_@J?r@zAbD','aun@ciqF^aBhBF^a@H{Ds@_A{F{@yCsBiA?BxAnClAZz@hB~@Dr@{@x@?`AdArA','miu@cuzFzAg@rALZs@bASNsASs@kCoBcAEoAzAeEdAn@zC','qewA}rrGnAsA~@uC[gCsAuAo@?{AlAsAhDBlBdA`B','aibAm_eGN{C~AEEsAo@a@XgCiCs@oCLTzEx@tBIxA','mhqAogoG~Cm@ZyA_BgBuCS_BsAy@EUxA~@hEdAr@','a|`Aie|FXy@tAgA?_AkASIsB_CM_@`AuAGs@hEnB^?`@','gleAusbGh@y@DgAtAK?aDu@PuAmByASiA`BEnCnBzC','gho@{rsFDwJKm@y@K_AxAE`B_AfAoBr@_@rBtCY','go_Aem|Fe@MY_At@S?gA_@y@nAmBrDXnB{Ai@zB?~@t@l@_@r@_ALkDg@y@r@','wwwAyhrGx@y@dD?xA_AjAGBs@iCs@uFQY^NfBu@d@DfA','}x|@ue|FdAmA?s@i@aAoDyA[s@sC^?l@hBr@d@xAxBfANl@','qw|@gb~FeBY_AeANwEh@s@zBLxAlA?^iBR','axbAycoGhAaC?uBuBKiBd@e@lAOfC','}t_A_|oGnCaB^y@?sAsAmA{A^oAtDDlA','amt@e_zFh@aAYuCeByAi@sAoAGRfBz@`B?tD','mnr@{lvF^Q^gBz@a@BsAcC_@{@l@IlD^r@','}fv@}u|FZuBKsAoBgA_BE?r@jA`ChA`B','wd}@ap|FDy@~@s@OgCkCYNfB_@d@CrAh@l@','goaAeloGt@e@[gCcAm@eB^TnCX^','}oz@ed}FdA_A?g@~@_@YuC_A?eAtBOzC','gds@iptGhDyAZ{A_BYu@X?Xu@?i@tC','qyaA}lbGb@g@IgCuAm@yA??r@n@l@XfB','aiy@{p|FrAy@CoDe@?e@x@cAXKzB','mmo@qksF^s@IyBUYyAPY`Ch@LHd@','a}_Aqa{FRsCi@m@_BXE~@^fA^^','q`bAw}nG^Y[mAiE_@D~@h@l@','wlq@_g_GTaC{Bm@_@r@DfA~@r@','}go@{|rGCaAoA_AKaAcARHzC','qvs@syxF_@{BkAy@yAM?z@~BrB','qzs@qttGn@_@R{AS_@kBKYd@DzA','giaA}|aG^YEsAoAs@iA?Er@d@x@n@r@','}vn@yaoF^M?aD_@_@_A?CnD','q}`AcdaGX{DEYo@?s@xA?zA','mxs@awyFd@aA?sAiBEU~A^z@','qj`Ac|{F?cD[_@o@?Cl@U??lAn@~@','mibAowdGj@oCk@e@y@?OlBX`A','}yx@ki|Fd@KY{Au@YeARNlB','m~}@mh}FImBi@m@u@?U^N`B','me{@iu|Fd@g@?mAYe@{@?YrBXf@','}ds@{nxFt@_AIaB_BDBfC','wbaAaroGDgCeAEi@^NfB','}oy@}t|Fn@sAIy@eCr@JdA','mar@guwFJaAUSuCETrA','afbAs`gGRuAc@_Ak@?_@^?r@j@`A','a{~@azaGRMSyA{@Es@r@Rx@','gbbAwadGXYY{AeBL?~@','q`pAyboGXMUmBcAEEzB','qsq@{k_G^e@?aAeASYf@?rA','}mn@oskHz@gA?_A{@?Cd@e@LDrA','gtp@u{rGd@Y?y@_BMEzA','qox@ma|F^Y?gAuA?IlA','w_t@wttGTEKaAcBE?~@','q{r@}lwF?aBkAKCrA','wbu@gntG?gBy@EEfB','ghq@wepFIoBu@F?~A','qj~@_}oGRuA_B`@?r@','aky@w}{FNuA{@KO`B','goz@c_qGDmA_AMErA','ghn@agsGTSEy@y@E?rA','gku@wlyFN_AoADEx@','a|t@qttGRmAcADE`A','adt@obrGHy@eAED~@','agq@gkpF?y@u@D?l@','gf{@ow{FHs@s@E?r@','qk|@{npG?s@k@??r@','}rq@wopF?s@i@F?j@','qu`Ak`oG?m@e@??l@'],
+            'au-qld': ['hj_@mnlG^a@dlQ??mzDnzD??srNoBiD_EaAu@iD_DoDoBeHiEkCUkEjAa@BgC^[?k@i@yAIyO_BsGBoD_@cBzE{GRsJo@{HnA}CTkBhAsATmC~Da@XyDzCcGhJw@h@w@tAKDkB[mAi@QY}@eAa@o@mAiBK{BsAo@yD_AeBzBiAh@wCuBcATmCo@aDe@]sKsA{BzBoAToA~@_@eBiAoAeB{ED{BiBaCe@eE_@k@uAa@yAqBd@w@hAK^w@IsA_Ag@n@m@hAeEIqC{@sAd@}CTuJoBuBkAg@_@{EJoBoDcG?cA{A?yCtB_EDu@ZyH[?bA_@NOiBuLeBoDuAyA??`Co@r@Ev@oGTiH_B_DDI`CrAnDjLQrA}@jCUb@m@jADbBbAjDQrEVs@|@kDNo@l@_Cj@y@fC_E|@iAtDeAuA_E?NfC_CgCTwCk@g@sCDoHzB_A?e@[eB?y@ZeDIO|@_@NiH?iCq@eB?_@ZI|@{@`@_NgCcF{BeB??hD_C|@uAHo@a@_GJ_JgCyJiEyN{EeCBoBfCoBf@oJD?dBd@`AhEvE~A??cAn@s@tCyAx@EdE`CrDtG~@v@nB?TsA~CE_ADoBrA?jBXd@S~A_A\\?~Ah@Zi@xDkAhAyBH_AdByEvCoGP_Cv@kBzBs@tEeGbJuBbA_@v@sEpBeK`Cu@bAsAH?dBb@TiAhAoE`@?~AuApBCfDb@r@~AE?l@_@B_AtAOpCyBdB_@UoCHiBnA_ADErAeCNy@tAu@ZsGK?dB^v@e@f@UtBy@PExD~@TThAnBO?bBT\\kCKoCfCcBZ_BiAeCEe@`@?f@_B?c@hAkC[iFHE[iHg@oBe@iC?{Ad@Cr@kDK_ATCf@oC?k@pByCj@?bAo@l@UtBcADe@|@iBl@EpC~B?x@l@~A??m@jAKBiB~CHnBa@OtAsBjCoDjKeBDe@v@oAJy@rAeDhAYj@?jB~@lC_B?o@`@yBE?~Ab@j@nCl@~CDtBa@DkBh@Z~EInEkByAnB_DdBOzBkAr@JjCuAx@U`AcB?{@x@oBHyBnAeDTyC~A_DEeBhAy@iAuB?iBx@yA_B_DNOzBr@`@OZyA?o@`COUyA?Ul@iGp@?f@u@N?dBy@`@kBcAcD?uAbAYv@u@JYnBo@V?j@eB?i@`@?zBu@l@?fCu@p@?p@oCVStB_A`@Uv@oCPYN?l@{@`@iAiA_BKIiBr@ENs@t@[HkFsEZeBpCuC?yA~AiA?e@Z_@x@?bBh@??f@cCJ?j@k@\\NtB_Bf@cCBKjBt@|@yC?eAv@HjBnDE^ZtCOT|@oCnDUy@yA?_Ax@eA?y@bH{BvBNxDt@NUnAsB`CuEf@o@v@e@zB?jBzG]KbAyDbDeEJsAp@oBPkDjCiEnAuAhA?zBjB?hAoAXZDvH_@bEeD`CiCOiCrA?jBrCJtA~A?|@oCbEYaDuE??fD^ZHbA~ADZrCuAjCEv@sAhAk@zBiCjB_BvC_DjBeFWsG_BeECUp@oAa@Ok@sEZO|@{@p@cAa@kB?CjBeA`@?~AdCTe@rAE~CnANy@l@yBT_C[kHwCiCa@_B?e@`@cFQeAiAeCI_EpCiG?oAxAeCr@_BfAcD\\oClA_@v@oBk@oAcAoE[KbDj@d@O`CXVyDhBu@tAiANo@~AkBtByD~AeAnAcBZ[pBsDKeCkBuC?y@r@uBg@yD?_C|@yClCeA]oGPoDxAiDJ{@fAcC?kAl@_@w@oD[i@_B_CEy@j@?dBx@VyBp@kCg@oFiDiBC?pCoBdBiB?BpCsAnD?rAuBvC_CJ_@f@oAZYtE_BhABbDyAj@oAnAyBm@kCDNzBiDUuDfCSv@EpBdDv@xBpFO|@iAZOhDh@`@nCDdAf@r@~AdBxAhAvC_@hDoCvCyBbAyFlAuKf@eC|CcCVuA`AeCx@sFs@{CgA_B?ITyDQ_Br@kArAcH?eEl@uHEyBiAyA??jBh@bAExDsC[_BcAoA?o@m@kB?iAzA_@dCo@x@_AZeDH_Af@_BrCD`DUf@_AU_F?Sg@eHsD_@_B_B?UNDlCoBzBDvCn@dBuDlFuMBs@`@oDPeBiAuBE_DhAo@hAsEWkDf@cCnAuANIrCeANIv@{B`@CpBk@Qy@sAiCK_AzBo@DEjBn@|@D`C~@p@xCl@nC`C~@nHn@bAxCJnG[nCp@nE?jUrFhCHxAnAzGj@XrCdB~AhGnBxCVTrA~Cf@nLhEnCOYuGk@[~AcATeC~AhBdIvBbBdCDtAdDxAxB?d@m@xFa@nD{BtCr@?|@rDv@tBxAdQhDxFJdDa@hEiDxB}@tDJxJjCnE?tV}C~FuB~ANHf@dB?h@v@~@J^f@jBBhKnDdJdBrNbAn@p@~B?tEmAtFdCbB?zCr@nBfAxDIxBv@?l@ZNhGbAtDbDNhAnD|@~FnErFEjB`@hA|@dF`@bEnAn@|CzAp@RpBnArAdA|CdAtAN|Cx@rA~@tHTxDOvEoAxA{Ap@y@zDo@`AeA|HyBzByDfGe@tG_A`CoAbAyEhBoCVu@a@yA?_BrDkC|@i@v@o@xIyBtH_A|@RlJsAzDBvCi@f@OxAiAvC_BjBe@rAoCtB?dB','~t_@qunGtAO?qB_Aw@?wF{@uBs@]?{BuB}@uA?OeBcBIxAcA?_By@w@BgCi@K?k@uE?C`DuA~AE~CnAxDdAdKnA|@XbAzATrAxAzBNh@f@','~xRontG~ByADeBhBw@?cAd@}@?kBkCeByA?uAr@SfABbD_B?oAnAC`ChCxA','hkf@svaHd@UD}@^??w@nABh@l@dBEBsAz@EHyDYK?sA{BKo@v@iA`@Il@eDf@?v@yAm@_B?_@`@?~Ab@PT~Ax@?dAp@','n|SqotGtB}@h@oA?cBiAg@[sC_DDo@_BoCJ_@p@?~AJ|@^VEtB~ArAHv@','nm`@ifoGhAg@?oBs@EHmCYUK_BiCOOT_A?iBfC?bBh@?hBnAdA~A','~kQcnuGt@aAEeHiA_B_B?_@p@HvIn@|@','~tc@af}GHkHY[oB?E~AsBpB?~A','xcQ{qtGj@kCEkEUUsBBo@fCNdEh@Z','nbg@o`bH^[?_BuAiAOq@yA?u@f@cAB?~AbC`@^hA','dki@ukdHBoE_CKiAjB?hB','toi@{ndHn@sA?qB{Aq@yA?XvF','d|_@qrnG~@UBqBs@UOmAuBBElCZrA','xnp@eviHOEt@e@?_BnBlAEl@']
+        };
+
+        /* One ring as [lat, lng] points, from the "encoded polyline" format at three decimals: per point the lat and lng
+           steps from the one before, five bits a character. */
+        function decodeRing(text) {
+            const ring = [];
+            let i = 0, lat = 0, lng = 0;
+            const step = () => {
+                let bits = 0, shift = 0, c;
+                do { c = text.charCodeAt(i++) - 63; bits |= (c & 31) << shift; shift += 5; } while (c >= 32);
+                return bits & 1 ? ~(bits >> 1) : bits >> 1;
+            };
+            while (i < text.length) { lat += step(); lng += step(); ring.push([lat / 1000, lng / 1000]); }
+            return ring;
+        }
+
+        /* A source's outline as rings, and the same as edges, northernmost first. Unpacked on first use. */
+        const officialShapes = {};
+        function getOfficialShape(id) {
+            if (officialShapes[id]) return officialShapes[id];
+            const rings = OFFICIAL_OUTLINES[id].map(decodeRing);
+            const edges = rings.flatMap(ring => ring.map(([lat1, lng1], i) => {
+                const [lat2, lng2] = ring[(i + 1) % ring.length];
+                return { lat1, lng1, lat2, lng2, north: Math.max(lat1, lat2), south: Math.min(lat1, lat2) };
+            })).sort((a, b) => b.north - a.north);
+            return officialShapes[id] = { rings, edges };
+        }
+
+        /* Even-odd over all rings, so a hole (Bremen inside Lower Saxony) is outside. */
+        function pointInCoverage(id, lat, lng) {
+            let inside = false;
+            for (const e of getOfficialShape(id).edges) {
+                if ((e.lat1 > lat) !== (e.lat2 > lat) && lng < e.lng1 + (lat - e.lat1) / (e.lat2 - e.lat1) * (e.lng2 - e.lng1)) inside = !inside;
+            }
+            return inside;
+        }
+
+        /* Latitude of the top of tile row y, for a zoom with n rows. */
+        const tileLat = (y, n) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) * 180 / Math.PI;
+
+        /* Calls visit(y, x0, x1) for each run of tiles x0..x1 in row y of the range that touches the coverage: the tiles
+           the outline passes through, and those between its crossings of the row's middle. */
+        function forEachCoveredSpan(id, z, range, visit) {
+            if (z < (OFFICIAL_SOURCES[id].minZoom || 0)) return;   // the source has no photos below this zoom
+            const n = Math.pow(2, z), column = lng => Math.floor((lng + 180) / 360 * n);
+            const { edges } = getOfficialShape(id);
+            let next = 0, active = [];
+            for (let y = range.yMin; y <= range.yMax; y++) {
+                const north = tileLat(y, n), south = tileLat(y + 1, n), middle = tileLat(y + 0.5, n);
+                while (next < edges.length && edges[next].north >= south) active.push(edges[next++]);
+                active = active.filter(e => e.south <= north);
+                const spans = [], crossings = [];
+                for (const e of active) {
+                    const dLat = e.lat2 - e.lat1, dLng = e.lng2 - e.lng1;
+                    if ((e.lat1 > middle) !== (e.lat2 > middle)) crossings.push(e.lng1 + (middle - e.lat1) / dLat * dLng);
+                    /* the part of the edge within the row, as shares of its length */
+                    const from = dLat ? Math.max(0, Math.min(1, (south - e.lat1) / dLat)) : 0;
+                    const to = dLat ? Math.max(0, Math.min(1, (north - e.lat1) / dLat)) : 1;
+                    const a = e.lng1 + from * dLng, b = e.lng1 + to * dLng;
+                    spans.push([column(Math.min(a, b)), column(Math.max(a, b))]);
+                }
+                crossings.sort((a, b) => a - b);
+                for (let i = 0; i + 1 < crossings.length; i += 2) spans.push([column(crossings[i]), column(crossings[i + 1])]);
+                let done = range.xMin - 1;
+                for (const [a, b] of spans.sort((p, q) => p[0] - q[0])) {
+                    const x0 = Math.max(a, done + 1), x1 = Math.min(b, range.xMax);
+                    if (x0 <= x1) { visit(y, x0, x1); done = x1; }
+                }
+            }
+        }
+        function tileTouchesCoverage(id, z, x, y) {
+            let touches = false;
+            forEachCoveredSpan(id, z, { xMin: x, xMax: x, yMin: y, yMax: y }, () => { touches = true; });
+            return touches;
+        }
+
+        /* The outline runs through or near this tile (about 5 km, more than the outlines are widened): there the screen
+           asks a WMS for a PNG with see-through empty parts, so the white it draws past its data does not hide Esri. */
+        function isNearOutline(id, z, x, y) {
+            const n = Math.pow(2, z), margin = 0.06;
+            const west = x / n * 360 - 180 - margin, east = (x + 1) / n * 360 - 180 + margin;
+            const north = tileLat(y, n) + margin, south = tileLat(y + 1, n) - margin;
+            return getOfficialShape(id).edges.some(e => e.south <= north && e.north >= south && Math.min(e.lng1, e.lng2) <= east && Math.max(e.lng1, e.lng2) >= west);
+        }
+
+        /* The address of one tile of a source; `transparent` only matters to a WMS (screen near the outline). */
+        function getOfficialTileUrl(id, z, x, y, transparent = false) {
+            const source = OFFICIAL_SOURCES[id];
+            if (source.xyz) return source.xyz.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+            const half = 20037508.342789244, size = 2 * half / Math.pow(2, z), west = x * size - half, north = half - y * size;
+            const bbox = `${west},${north - size},${west + size},${north}`;   // the tile in Web Mercator metres
+            if (source.wms) return `${source.wms}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${source.layers}&STYLES=&FORMAT=${transparent ? 'image/png&TRANSPARENT=TRUE' : 'image/jpeg'}&CRS=EPSG:3857&BBOX=${bbox}&WIDTH=256&HEIGHT=256`;
+            /* "jpgpng" answers JPEG, and a see-through PNG where there is no photo ("jpg" would paint that black) */
+            return `${source.exportImage}?bbox=${bbox}&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image`;
+        }
+
+        /* On screen: the photos on top of Esri satellite, the covered area outlined and a grey veil over everything else,
+           in a pane below the drawn rectangles. The photos have a pane of their own, clipped to the coverage: some
+           services paint a solid colour past their border (Quebec: dark blue or olive). Downloads are not clipped. */
+        map.createPane('officialPane').style.zIndex = 350;
+        map.createPane('officialPhotoPane').style.zIndex = 250;
+        let officialLayers = [];
+        let officialClip = null;   // while shown: the source, its photo layer and the view middle the pane was clipped around
+        /* The coverage as a CSS clip path in layer pixels (`toPoint` places a corner), cut to the view around `middle` plus
+           one view on each side, as the numbers get huge at high zoom. Holes stay holes (even-odd). */
+        function getOfficialClipPath(id, toPoint, middle) {
+            const reach = map.getSize().multiplyBy(1.5), box = L.bounds(middle.subtract(reach), middle.add(reach));
+            const path = getOfficialShape(id).rings.map(ring => L.PolyUtil.clipPolygon(ring.map(corner => toPoint(corner)), box))
+                .filter(points => points.length > 2)
+                .map(points => `M${points.map(p => `${Math.round(p.x)} ${Math.round(p.y)}`).join('L')}Z`).join('');
+            return `path(evenodd, "${path || 'M0 0Z'}")`;   // nothing of the coverage near the view: show none
+        }
+        const getViewMiddle = () => map.containerPointToLayerPoint(map.getSize().divideBy(2));
+        function clipOfficialPhotos() {
+            officialClip.middle = getViewMiddle();
+            map.getPane('officialPhotoPane').style.clipPath = getOfficialClipPath(officialClip.id, corner => map.latLngToLayerPoint(corner), officialClip.middle);
+            officialClip.photos.getContainer().style.clipPath = '';
+        }
+        /* A long mouse or finger drag moves on before 'moveend': clip again once past what the clip was cut to. */
+        function followOfficialClip() {
+            const moved = getViewMiddle().subtract(officialClip.middle), size = map.getSize();
+            if (Math.abs(moved.x) > size.x || Math.abs(moved.y) > size.y) clipOfficialPhotos();
+        }
+        /* During a zoom animation the tiles grow or shrink while the pane's clip stays: clip to the coming view as well. */
+        function clipOfficialZoom(e) {
+            const toPoint = corner => map._latLngToNewLayerPoint(corner, e.zoom, e.center);
+            officialClip.photos.getContainer().style.clipPath = getOfficialClipPath(officialClip.id, toPoint, toPoint(e.center));
+        }
+        function removeOfficialLayers() {
+            map.off('viewreset zoom zoomend moveend', clipOfficialPhotos).off('move', followOfficialClip).off('zoomanim', clipOfficialZoom);
+            map.getPane('officialPhotoPane').style.clipPath = '';
+            officialClip = null;
+            officialLayers.forEach(layer => map.removeLayer(layer));
+            officialLayers = [];
+        }
+        function addOfficialLayers(id) {
+            const source = OFFICIAL_SOURCES[id], { rings } = getOfficialShape(id);
+            const photos = L.tileLayer('', { pane: 'officialPhotoPane', minZoom: source.minZoom || 0, maxZoom: 20, maxNativeZoom: source.maxZoom, crossOrigin: true,
+                attribution: `<a href="${source.terms}" target="_blank" rel="noopener">${source.credit}</a>` });
+            photos.getTileUrl = c => getOfficialTileUrl(id, c.z, c.x, c.y, !!source.wms && isNearOutline(id, c.z, c.x, c.y));
+            /* Leaflet's own check, plus: only tiles that touch the coverage */
+            photos._isValidTile = function (c) { return L.GridLayer.prototype._isValidTile.call(this, c) && tileTouchesCoverage(id, c.z, c.x, c.y); };
+            const world = [[-90, -720], [90, -720], [90, 720], [-90, 720]];
+            officialLayers = [
+                photos,
+                L.polygon([world, ...rings], { pane: 'officialPane', stroke: false, fillColor: '#808080', fillOpacity: 0.45, interactive: false }),
+                L.polygon(rings, { pane: 'officialPane', color: '#87b025', weight: 2, dashArray: '8, 6', fill: false, interactive: false })
+            ];
+            officialLayers.forEach(layer => layer.addTo(map));
+            officialClip = { id, photos };
+            clipOfficialPhotos();
+            map.on('viewreset zoom zoomend moveend', clipOfficialPhotos).on('move', followOfficialClip).on('zoomanim', clipOfficialZoom);
+        }
+
+        /* Show the source's largest part. Where the middle of that view falls outside it (Japan's main island is curved),
+           move to the middle of the widest stretch of coverage at that latitude. */
+        function goToCoverage(id) {
+            const { rings, edges } = getOfficialShape(id);
+            map.fitBounds(rings[0], { animate: false });
+            const { lat, lng } = map.getCenter();
+            if (pointInCoverage(id, lat, lng)) return;
+            const xs = edges.filter(e => (e.lat1 > lat) !== (e.lat2 > lat)).map(e => e.lng1 + (lat - e.lat1) / (e.lat2 - e.lat1) * (e.lng2 - e.lng1)).sort((a, b) => a - b);
+            let best = 0;
+            for (let i = 2; i < xs.length; i += 2) if (xs[i + 1] - xs[i] > xs[best + 1] - xs[best]) best = i;
+            map.panTo([lat, (xs[best] + xs[best + 1]) / 2], { animate: false });
+        }
+
+        /* For the official sources a list of its own stands in for the native select, whose popup cannot be styled. The
+           select keeps the value: the list shows it and writes a choice back with the select's 'change' event. */
+        const sourcePicker = document.getElementById('sourcePicker'), sourceButton = document.getElementById('sourceButton'), sourceList = document.getElementById('sourceList');
+        sourceList.innerHTML = getOfficialGroups().map(([group, sources], i) => `<div role="group" aria-labelledby="sourceGroup${i}"><div class="source-group" id="sourceGroup${i}" role="presentation">${group}</div>${sources.map(([id, s]) =>
+            `<div class="source-option" id="source-${id}" role="option" aria-selected="false" data-id="${id}"><span class="source-name">${s.name}</span><span class="source-detail">${s.res} · z${s.maxZoom}</span></div>`).join('')}</div>`).join('');
+        /* Called whenever the status below is updated, so it also follows values set without a 'change' event. */
+        function refreshSourcePicker(show) {
+            const select = document.getElementById('mapTypeChoice');
+            select.style.display = show ? 'none' : '';
+            sourcePicker.style.display = show ? '' : 'none';
+            if (!show) { closeSourceList(); return; }
+            document.getElementById('sourceButtonText').textContent = OFFICIAL_SOURCES[select.value].name;
+            sourceList.querySelectorAll('[role="option"]').forEach(option => option.setAttribute('aria-selected', option.dataset.id === select.value));
+        }
+        function highlightSource(option, scroll) {
+            const old = sourceList.querySelector('.highlight');
+            if (old) old.classList.remove('highlight');
+            option.classList.add('highlight');
+            sourceList.setAttribute('aria-activedescendant', option.id);
+            if (!scroll) return;
+            /* keep it in view, and the group's heading with its first source */
+            const top = (option.previousElementSibling.classList.contains('source-group') ? option.previousElementSibling : option).offsetTop - 4;
+            const bottom = option.offsetTop + option.offsetHeight + 4;
+            if (top < sourceList.scrollTop) sourceList.scrollTop = top;
+            else if (bottom > sourceList.scrollTop + sourceList.clientHeight) sourceList.scrollTop = bottom - sourceList.clientHeight;
+        }
+        function openSourceList() {
+            sourceList.hidden = false;
+            sourceButton.setAttribute('aria-expanded', 'true');
+            sourceList.scrollTop = 0;
+            highlightSource(sourceList.querySelector('[aria-selected="true"]'), true);
+            sourceList.focus({ preventScroll: true });
+            sourceList.scrollIntoView({ block: 'nearest' });   // the sidebar may be scrolled
+        }
+        function closeSourceList() {
+            sourceList.hidden = true;
+            sourceButton.setAttribute('aria-expanded', 'false');
+        }
+        function pickSource(id) {
+            closeSourceList();
+            sourceButton.focus();
+            const select = document.getElementById('mapTypeChoice');
+            if (select.value === id) return;
+            select.value = id;
+            select.dispatchEvent(new Event('change', { bubbles: true }));   // the same as choosing it in the native list
+        }
+        sourceButton.addEventListener('click', () => sourceList.hidden ? openSourceList() : closeSourceList());
+        sourceButton.addEventListener('keydown', e => {
+            if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;   // Enter and Space click the button
+            e.preventDefault();
+            openSourceList();
+        });
+        sourceList.addEventListener('click', e => { const option = e.target.closest('[role="option"]'); if (option) pickSource(option.dataset.id); });
+        sourceList.addEventListener('mousemove', e => { const option = e.target.closest('[role="option"]'); if (option) highlightSource(option); });
+        sourceList.addEventListener('keydown', e => {
+            if (e.key === 'Tab') { closeSourceList(); sourceButton.focus(); return; }   // the browser then moves on from the button
+            const options = [...sourceList.querySelectorAll('[role="option"]')], at = options.indexOf(sourceList.querySelector('.highlight'));
+            const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: options.length - 1 }[e.key];
+            if (to !== undefined) highlightSource(options[Math.max(0, Math.min(options.length - 1, to))], true);
+            else if (e.key === 'Enter' || e.key === ' ') pickSource(options[at].dataset.id);
+            else if (e.key === 'Escape') { closeSourceList(); sourceButton.focus(); e.stopPropagation(); }   // not the ruler's Esc too
+            else return;
+            e.preventDefault();
+        });
+        /* A press anywhere else closes it, as does moving the focus away. */
+        document.addEventListener('pointerdown', e => { if (!sourcePicker.contains(e.target)) closeSourceList(); }, true);
+        sourcePicker.addEventListener('focusout', e => { if (e.relatedTarget && !sourcePicker.contains(e.relatedTarget)) closeSourceList(); });
+
+        /* Under the source list: the credit, and whether the middle of the map is inside the source's coverage. */
+        function updateOfficialStatus() {
+            const hint = document.getElementById('officialHint'), box = document.getElementById('officialStatus');
+            const show = document.getElementById('provider').value === 'OFFICIAL' && !isTerrainMode();
+            hint.style.display = box.style.display = show ? 'block' : 'none';
+            refreshSourcePicker(show);
+            if (!show) return;
+            const id = document.getElementById('mapTypeChoice').value, source = OFFICIAL_SOURCES[id];
+            const centre = map.getCenter().wrap(), inside = pointInCoverage(id, centre.lat, centre.lng);
+            hint.textContent = `Hint: ${source.credit}. Esri satellite is shown underneath for orientation only.`;
+            box.className = inside ? 'official-inside' : 'official-outside';
+            box.replaceChildren();
+            const add = (tag, text, onClick) => {
+                const el = document.createElement(tag);
+                el.textContent = text;
+                if (onClick) { el.type = 'button'; el.onclick = onClick; }
+                box.appendChild(el);
+            };
+            const from = source.minZoom && map.getZoom() < source.minZoom ? ` (shown from zoom ${source.minZoom})` : '';
+            if (inside) { add('div', `● ${source.place} photos · inside coverage${from}`); return; }
+            add('div', `⚠️ ${source.place} photos cover only ${source.place}.`);
+            add('button', `Go to ${source.place}`, () => goToCoverage(id));
+            const other = Object.keys(OFFICIAL_SOURCES).find(key => key !== id && pointInCoverage(key, centre.lat, centre.lng));
+            if (!other) { add('div', 'No official source covers this place.'); return; }
+            add('div', `${OFFICIAL_SOURCES[other].name} covers this place.`);
+            add('button', 'Switch', () => {
+                const select = document.getElementById('mapTypeChoice');
+                select.value = other;
+                select.dispatchEvent(new Event('change'));   // the same as choosing it in the list
+            });
+        }
+        map.on('moveend', updateOfficialStatus);
+
+        /* The sources, one group per continent. */
+        function getOfficialGroups() {
+            const sources = Object.entries(OFFICIAL_SOURCES);
+            return [...new Set(sources.map(([, s]) => s.group))].map(group => [group, sources.filter(([, s]) => s.group === group)]);
+        }
+        /* The options of the source select: name, best resolution and highest zoom. */
+        function getOfficialOptions() {
+            return getOfficialGroups().map(([group, sources]) => `<optgroup label="${group}">${sources
+                .map(([id, s]) => `<option value="${id}">${s.name} · ${s.res} · z${s.maxZoom}</option>`).join('')}</optgroup>`).join('');
+        }
+        let lastOfficialSource = 'fr';
 
         /*
          * Custom tile export: full-resolution tiles in a user-defined folder layout.
@@ -917,6 +1315,7 @@
             if (!others.length) return '';
             let note = `Attention: Yaapu only supports specific folders. Provider ${others.join(', ')} will be mapped to "Google" folder names.`;
             if (others.includes('MAPTILER')) note += ' Note: for Yaapu, Street/Outdoor/Topo/Winter all share one "GoogleMap" folder — export only one of them, or they will overwrite each other (Satellite and Hybrid get their own folders).';
+            if (others.includes('OFFICIAL')) note += ' Official aerial photos share the "GoogleSatelliteMap" folder with the other satellite maps.';
             return note;
         }
         function updateProviderWarnings() {
@@ -928,8 +1327,9 @@
             yWarning.style.display = note ? 'block' : 'none';
         }
 
-        /* Refresh provider-dependent map type options and warning text in the sidebar. */
-        function syncMapOptions() {
+        /* Refresh provider-dependent map type options and warning text in the sidebar. For official photos the list holds
+           the sources: `officialSource` picks one, else the one chosen last. */
+        function syncMapOptions(officialSource) {
             const provider = document.getElementById('provider').value, 
                   target = document.getElementById('targetWidget').value,
                   typeSelect = document.getElementById('mapTypeChoice');
@@ -937,12 +1337,19 @@
             if (target === 'terrain' && preTerrainMapType === null) {
                 preTerrainMapType = typeSelect.value;
             }
+            if (OFFICIAL_SOURCES[typeSelect.value]) lastOfficialSource = typeSelect.value;
             
             let options = '<option value="Satellite">Satellite</option><option value="Street" selected>Street</option>';
             if (provider !== "OSM") options += '<option value="Hybrid">Hybrid (Sat + Labels)</option>';
             if (provider === "MAPTILER") options += '<option value="Outdoor">Outdoor</option><option value="Topo">Topo</option><option value="Winter">Winter</option>';
             
-            typeSelect.innerHTML = provider === "OSM" ? '<option value="Street" selected>Street</option>' : options;
+            if (provider === 'OFFICIAL') {
+                typeSelect.innerHTML = getOfficialOptions();
+                typeSelect.value = OFFICIAL_SOURCES[officialSource] ? officialSource : lastOfficialSource;
+            } else {
+                typeSelect.innerHTML = provider === "OSM" ? '<option value="Street" selected>Street</option>' : options;
+            }
+            document.getElementById('mapTypeLabel').textContent = provider === 'OFFICIAL' ? 'Source' : 'Map Type';
             updateProviderWarnings();
             const yaapuSubTargetDiv = document.getElementById('yaapuSubTargetDiv');
             if (yaapuSubTargetDiv) yaapuSubTargetDiv.style.display = (target === 'yaapu') ? 'block' : 'none';
@@ -952,7 +1359,7 @@
             const maptilerKeyDiv = document.getElementById('maptilerKeyDiv');
             if (maptilerKeyDiv) maptilerKeyDiv.style.display = (provider === 'MAPTILER' && target !== 'terrain') ? 'block' : 'none';
 
-            rebuildZoomSelectors(PROVIDER_MAX_ZOOM[provider] || 20);
+            updateZoomLists();
             updateExportMode();
             updateTerrainMode();
         }
@@ -1105,8 +1512,15 @@
             const provider = document.getElementById('provider').value, type = document.getElementById('mapTypeChoice').value;
             if (currentLayer) map.removeLayer(currentLayer);
             if (map.hasLayer(esriLabels)) map.removeLayer(esriLabels);
+            removeOfficialLayers();
+            /* Terrain keeps its plain map (saved settings are loaded into it on start as well) */
+            const official = provider === 'OFFICIAL' && !isTerrainMode();
 
-            if (provider === 'MAPTILER') {
+            if (provider === 'OFFICIAL') {
+                currentLayer = official ? esriSatellite : osmLayer;
+                mapContainer.classList.toggle('dark-contrast-theme', official);
+            }
+            else if (provider === 'MAPTILER') {
                 currentLayer = buildMaptilerLayer(type);
                 if (type === 'Satellite' || type === 'Hybrid') mapContainer.classList.add('dark-contrast-theme');
                 else mapContainer.classList.remove('dark-contrast-theme');
@@ -1131,6 +1545,8 @@
                 mapContainer.classList.remove('dark-contrast-theme'); 
             }
             currentLayer.addTo(map);
+            if (official) addOfficialLayers(type);
+            updateOfficialStatus();
         }
 
         /*
@@ -1395,7 +1811,7 @@
         }
         /* Each rectangle keeps its own provider, map type and zoom range in layer.cfg; the menu shows and edits those of the active one. */
         const AREA_CONTROLS = { provider: 'provider', mapType: 'mapTypeChoice', minZoom: 'minZoom', maxZoom: 'maxZoom' };
-        const PROVIDER_NAMES = { OSM: 'OSM', ESRI: 'ESRI', GOOGLE: 'Google', MAPTILER: 'MapTiler' };
+        const PROVIDER_NAMES = { OSM: 'OSM', ESRI: 'ESRI', GOOGLE: 'Google', MAPTILER: 'MapTiler', OFFICIAL: 'Official' };
         /* Who to credit and whose terms apply, per tile provider (confirm dialog and MAP_TILES_NOTICE.txt). */
         const PROVIDER_TERMS = {
             OSM: { name: 'OpenStreetMap', credit: '© OpenStreetMap contributors (data: ODbL, openstreetmap.org/copyright)', terms: 'https://operations.osmfoundation.org/policies/tiles/' },
@@ -1403,6 +1819,10 @@
             GOOGLE: { name: 'Google', credit: 'Map data © Google', terms: 'https://www.google.com/intl/en/help/terms_maps/' },
             MAPTILER: { name: 'MapTiler', credit: '© MapTiler © OpenStreetMap contributors', terms: 'https://www.maptiler.com/terms/cloud/' }
         };
+        /* Whose server a map comes from (each official source has its own, so it is paced and asked about on its own),
+           and that server's name, credit and terms. */
+        const getServerKey = cfg => cfg.provider === 'OFFICIAL' ? cfg.mapType : cfg.provider;
+        const getServerTerms = server => PROVIDER_TERMS[server] || OFFICIAL_SOURCES[server];
         function readAreaControls() {
             const cfg = {};
             Object.entries(AREA_CONTROLS).forEach(([key, id]) => { cfg[key] = document.getElementById(id).value; });
@@ -1414,17 +1834,19 @@
         }
         function applyAreaCfg(cfg) {
             document.getElementById('provider').value = cfg.provider;
-            syncMapOptions(); /* rebuilds the map type and zoom lists for this provider */
+            syncMapOptions(cfg.mapType); /* rebuilds the map type (or source) and zoom lists for this provider */
             ['mapType', 'minZoom', 'maxZoom'].forEach(key => { document.getElementById(AREA_CONTROLS[key]).value = cfg[key]; });
             limitMinZoom();
             switchMapLayer();
             updateExportPreview();
         }
         function getAreaLabel(cfg) {
-            return `${PROVIDER_NAMES[cfg.provider]} ${cfg.mapType} · z${cfg.minZoom}–${cfg.maxZoom}`;
+            const kind = cfg.provider === 'OFFICIAL' ? OFFICIAL_SOURCES[cfg.mapType].place : cfg.mapType;
+            return `${PROVIDER_NAMES[cfg.provider]} ${kind} · z${cfg.minZoom}–${cfg.maxZoom}`;
         }
+        /* The tiles the area asks for. */
         function getAreaTileCount(layer) {
-            return calculateTiles(layer.getBounds(), parseInt(layer.cfg.minZoom), parseInt(layer.cfg.maxZoom));
+            return Object.entries(getAreaRanges(layer)).reduce((n, [z, r]) => n + countRangeTiles(layer.cfg.provider, layer.cfg.mapType, +z, r), 0);
         }
         function setActiveArea(layer) {
             const changed = layer !== getActiveArea();
@@ -1551,7 +1973,7 @@
         }
 
         function updateSideLabels(layer) {
-            const latlngs = layer.getLatLngs()[0], bounds = layer.getBounds(), minZ = parseInt(document.getElementById('minZoom').value), maxZ = parseInt(document.getElementById('maxZoom').value), area = L.GeometryUtil.geodesicArea(latlngs), tiles = calculateTiles(bounds, minZ, maxZ);
+            const latlngs = layer.getLatLngs()[0], bounds = layer.getBounds(), maxZ = parseInt(document.getElementById('maxZoom').value), area = L.GeometryUtil.geodesicArea(latlngs), tiles = getAreaTileCount(layer);
             const wM = latlngs[0].distanceTo(latlngs[1]), hM = latlngs[1].distanceTo(latlngs[2]), wS = formatDistance(wM), hS = formatDistance(hM);
             const midT = L.latLng((latlngs[0].lat + latlngs[1].lat)/2, (latlngs[0].lng + latlngs[1].lng)/2), midL = L.latLng((latlngs[1].lat + latlngs[2].lat)/2, (latlngs[1].lng + latlngs[2].lng)/2);
             if (!labels.width) { labels.width = L.marker(midT, { icon: L.divIcon({ className: 'side-label', html: wS }) }).addTo(map); labels.height = L.marker(midL, { icon: L.divIcon({ className: 'side-label', html: hS }) }).addTo(map); }
@@ -2154,6 +2576,7 @@
 
         /* Resolve the live tile URL for the selected provider/map-type pair. */
         function getTileUrl(provider, mapType, z, x, y) {
+            if (provider === 'OFFICIAL') return getOfficialTileUrl(mapType, z, x, y);
             if (provider === 'ESRI') {
                 return mapType === 'Street'
                     ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`
@@ -2184,17 +2607,18 @@
         /* Build the output folder structure for the selected target widget format. */
         function getTilePath(target, isZipMode, provider, mapType, z, x, y, exportCfg) {
             if (target === 'export') return getExportTilePath(exportCfg, z, x, y);
+            const type = provider === 'OFFICIAL' ? 'Satellite' : mapType;   // official photos are filed as satellite maps
             const displayZoom = z.toString();
             if (target === 'b14ckyy' || target === 'omnideck') {
                 // The OmniDeck EdgeTX ZIP keeps IMAGES/ (like the Yaapu EdgeTX ZIP), so it is extracted at the card root.
                 const root = getEthosmapsRoot(target);
                 const base = (isZipMode && root !== 'IMAGES') ? ["ethosmaps", "maps"] : [root, "ethosmaps", "maps"];
                 if (provider === 'ESRI') {
-                    return [...base, provider, mapType, displayZoom, `${y}`, `${x}.jpg`];
+                    return [...base, provider, type, displayZoom, `${y}`, `${x}.jpg`];
                 }
-                return [...base, provider, mapType, displayZoom, `${x}`, `${y}.jpg`];
+                return [...base, provider, type, displayZoom, `${x}`, `${y}.jpg`];
             }
-            const yaapuMapName = (mapType === 'Satellite') ? 'GoogleSatelliteMap' : (mapType === 'Hybrid' ? 'GoogleHybridMap' : 'GoogleMap');
+            const yaapuMapName = (type === 'Satellite') ? 'GoogleSatelliteMap' : (type === 'Hybrid' ? 'GoogleHybridMap' : 'GoogleMap');
             const yaapuSubTargetEl = document.getElementById('yaapuSubTarget');
             const yaapuSubTarget = yaapuSubTargetEl ? yaapuSubTargetEl.value : 'FrSkyTelemetryScript';
             if (yaapuSubTarget === 'HorusMappingWidget') {
@@ -2267,12 +2691,52 @@
             throw lastError || new Error('Verified file write failed');
         }
 
+        /* Stands for a tile with no photo in it: it is not written, and counts as skipped rather than failed. */
+        const BLANK_TILE = 'blank';
+
+        /* Beyond their data the official services answer with white (or see-through) pictures. JPEG can turn white into 254. */
+        function isBlankTile(ctx, size) {
+            const data = ctx.getImageData(0, 0, size, size).data;
+            let photo = 0;
+            for (let i = 0; i < data.length; i += 4) if (data[i] < 253 || data[i + 1] < 253 || data[i + 2] < 253) photo++;
+            return photo <= size * size / 100;
+        }
+
+        /* Official sources are loaded with fetch, so the answer can be read. For a tile server (`noPhotoOn404`) 404 or 204
+           means "no photo here" (over the sea, past a border) and gives null; a WMS or exportImage service draws that as a
+           white picture instead, so from them a 404 is a real error (the address is gone). A refusal, a lost connection or
+           any other error stays an error. A tile slower than the timeout is dropped and not retried at once (that would be
+           a second request for it); the end-of-run retry still tries it once more. */
+        async function loadOfficialImage(url, timeoutMs = 6000, noPhotoOn404 = false) {
+            const abort = new AbortController(), timer = setTimeout(() => abort.abort(), timeoutMs);
+            try {
+                const res = await fetch(url, { mode: 'cors', credentials: 'omit', signal: abort.signal });
+                if (noPhotoOn404 && (res.status === 404 || res.status === 204)) return null;
+                if (!res.ok) throw new Error(`HTTP ${res.status}: ${url}`);
+                const src = URL.createObjectURL(await res.blob()), img = new Image();
+                try { img.src = src; await img.decode(); } finally { URL.revokeObjectURL(src); }
+                return img;
+            } catch (e) {
+                if (e.name !== 'AbortError') throw e;
+                const timeout = new Error(`Image load timeout: ${url}`);
+                timeout.noRetry = true;
+                throw timeout;
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
         /* Download a single tile and scale it to the output profile size, adding label overlay imagery where required. */
         async function fetchResizedTileBlob(provider, mapType, z, x, y, canvas, ctx, profile) {
             const size = profile.size;
-            const img = await loadImage(getTileUrl(provider, mapType, z, x, y));
+            const official = provider === 'OFFICIAL' ? OFFICIAL_SOURCES[mapType] : null;
+            const img = official ? await loadOfficialImage(getTileUrl(provider, mapType, z, x, y), official.timeout, !!official.xyz)
+                : await loadImage(getTileUrl(provider, mapType, z, x, y));
+            if (!img) return BLANK_TILE;   // the official source has no photo for this tile
             ctx.clearRect(0, 0, size, size);
+            if (official) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size); }   // see-through parts become white (JPEG would make them black)
             ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, 0, 0, size, size);
+            if (official && isBlankTile(ctx, size)) return BLANK_TILE;
             if (provider === 'ESRI' && mapType === 'Hybrid') {
                 const labelUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/${z}/${y}/${x}`;
                 try {
@@ -2299,7 +2763,7 @@
                 } catch (err) {
                     lastError = err;
                     const elapsed = Date.now() - t0;
-                    if (elapsed < 1500 || shouldStop()) break;
+                    if (elapsed < 1500 || shouldStop() || err.noRetry) break;
                     if (attempt < MAX_TILE_RETRIES) {
                         await sleep(300 * (attempt + 1));
                         if (shouldStop()) break;
@@ -2341,13 +2805,14 @@
         }
         function getExamplePath(target, provider, mapType) {
             if (target === 'export') return getExportTilePath(getExportConfig(provider, mapType), '[Zoom]', '[X]', '[Y]').join('/');
+            const type = provider === 'OFFICIAL' ? 'Satellite' : mapType;
             if (target === 'b14ckyy' || target === 'omnideck') {
                 const root = getEthosmapsRoot(target);
                 return provider === 'ESRI'
-                    ? `/${root}/ethosmaps/maps/${provider}/${mapType}/[Zoom]/[Y]/[X].jpg`
-                    : `/${root}/ethosmaps/maps/${provider}/${mapType}/[Zoom]/[X]/[Y].jpg`;
+                    ? `/${root}/ethosmaps/maps/${provider}/${type}/[Zoom]/[Y]/[X].jpg`
+                    : `/${root}/ethosmaps/maps/${provider}/${type}/[Zoom]/[X]/[Y].jpg`;
             }
-            const yaapuMapName = (mapType === 'Satellite') ? 'GoogleSatelliteMap' : (mapType === 'Hybrid' ? 'GoogleHybridMap' : 'GoogleMap');
+            const yaapuMapName = (type === 'Satellite') ? 'GoogleSatelliteMap' : (type === 'Hybrid' ? 'GoogleHybridMap' : 'GoogleMap');
             const yaapuSubTargetEl = document.getElementById('yaapuSubTarget');
             const yaapuSubTarget = yaapuSubTargetEl ? yaapuSubTargetEl.value : 'FrSkyTelemetryScript';
             return yaapuSubTarget === 'HorusMappingWidget'
@@ -2364,17 +2829,20 @@
 
         /* Tile downloads: whose terms apply. Each time the site is opened, the first download asks the user to tick that they accept it. */
         let tileTermsAccepted = false;
+        let officialAreaEmpty = false;   // the open dialog has an official area with no tile in its coverage
         function hasAcceptedTileTerms() { return tileTermsAccepted; }
-        function getTileTermsNote(providers) {
+        /* `servers`: see getServerKey. */
+        function getTileTermsNote(servers) {
             const list = items => items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0];
-            const names = providers.map(p => PROVIDER_TERMS[p].name);
-            const links = providers.map(p => `<a href="${PROVIDER_TERMS[p].terms}" target="_blank" rel="noopener" style="color:#87b025;">${PROVIDER_TERMS[p].name}</a>`);
+            const names = servers.map(s => getServerTerms(s).name);
+            const links = servers.map(s => `<a href="${getServerTerms(s).terms}" target="_blank" rel="noopener" style="color:#87b025;">${getServerTerms(s).name}</a>`);
+            const credits = servers.filter(s => OFFICIAL_SOURCES[s]).map(s => OFFICIAL_SOURCES[s].credit);
             const accept = hasAcceptedTileTerms() ? '' : `<div class="overwrite-opt" style="margin-top:6px;"><input type="checkbox" id="tileTermsAccept" style="width:16px; height:16px;" onchange="onTileTermsAccept(this)"><label for="tileTermsAccept">I understand and accept this</label></div>`;
-            return `<div style="font-size:11px; color:#aaa; margin-top:10px; line-height:1.45;">ℹ️ Tiles are downloaded directly from ${list(names)} to your own device and internet connection. This website does not host, store or share any map tiles. You are responsible for following the terms of use of ${list(links)}. Use them for personal, non-commercial purposes and keep areas small.${accept}</div>`;
+            return `<div style="font-size:11px; color:#aaa; margin-top:10px; line-height:1.45;">ℹ️ Tiles are downloaded directly from ${list(names)} to your own device and internet connection. This website does not host, store or share any map tiles. You are responsible for following the terms of use of ${list(links)}. Use them for personal, non-commercial purposes and keep areas small.${credits.length ? ` Aerial photos: ${credits.join('; ')}.` : ''}${accept}</div>`;
         }
         function onTileTermsAccept(box) {
             tileTermsAccepted = box.checked;
-            document.getElementById('mainConfirmBtn').disabled = !box.checked;
+            document.getElementById('mainConfirmBtn').disabled = !box.checked || officialAreaEmpty;
         }
 
         /* Show the export confirmation dialog with a summary of the current selection. */
@@ -2478,11 +2946,26 @@
                 }
             }
             const providers = [...new Set(areas.map(a => a.cfg.provider))];
+            /* Official photos: tiles outside the coverage are left out; an area with none inside cannot be downloaded. */
+            officialAreaEmpty = false;
+            areas.forEach((a, i) => {
+                if (a.cfg.provider !== 'OFFICIAL') return;
+                const { place, minZoom: first } = OFFICIAL_SOURCES[a.cfg.mapType];
+                const startNote = first && parseInt(a.cfg.minZoom) < first ? ` ${place} photos start at zoom ${first}.` : '';
+                const all = calculateTiles(a.getBounds(), parseInt(a.cfg.minZoom), parseInt(a.cfg.maxZoom)), outside = all - tileCounts[i];
+                if (!tileCounts[i]) {
+                    officialAreaEmpty = true;
+                    notes += warning(`${several ? `Area #${i + 1}` : 'This area'} has no ${place} photos. Choose another source or provider.${startNote}`);
+                } else if (outside) {
+                    notes += warning(`${several ? `Area #${i + 1}: ` : ''}${outside.toLocaleString()} of ${all.toLocaleString()} tiles are outside ${place} coverage and will be skipped (no files written for them).${startNote}`);
+                }
+            });
             if (providers.includes('GOOGLE')) notes += warning('Google might temporarily ban IPs after bulk downloads for 24 hours.');
             if (target === 'yaapu' && getYaapuNote(providers)) notes += warning(getYaapuNote(providers));
             const clashes = findPathClashes(areas, target);
             if (clashes.length) notes += warning(`Areas ${clashes.join('; ')} write different maps to the same files. Where they overlap, the later area replaces the earlier one.`);
-            notes += getTileTermsNote(providers);
+            if ((target === 'b14ckyy' || target === 'omnideck') && providers.includes('OFFICIAL')) notes += `<div style="font-size:11px; color:#aaa; margin-top:10px; line-height:1.45;">The b14ckyy and OmniDeck widgets do not read the OFFICIAL folder yet. Yaapu and Custom Tile Export can use these photos now.</div>`;
+            notes += getTileTermsNote([...new Set(areas.map(a => getServerKey(a.cfg)))]);
             const areaRows = several
                 ? `<div style="max-height:160px; overflow-y:auto;">${areas.map((a, i) => `<div class="sync-info-row"><span>#${i + 1} ${getAreaLabel(a.cfg)}</span><span>${tileCounts[i].toLocaleString()}</span></div>`).join('')}</div>
                 ${getExamplePathRows(target, areas.map(a => a.cfg))}`
@@ -2491,12 +2974,13 @@
                 <div class="sync-info-row"><span>Example Path:</span><span style="font-size:10px;">${getExamplePath(target, provider, mapType)}</span></div>`;
             document.getElementById('syncInfo').innerHTML = `
                 <div class="sync-info-row"><span>Target Widget:</span><span>${getTargetDisplayName(target)}</span></div>
+                ${!several && provider === 'OFFICIAL' ? `<div class="sync-info-row"><span>Source:</span><span>Official Aerial – ${OFFICIAL_SOURCES[mapType].name}</span></div>` : ''}
                 <div class="sync-info-row"><span>Total Tiles:</span><span>${totalTiles.toLocaleString()}</span></div>
                 <div class="sync-info-row"><span>Project Name:</span><span>${projectName}</span></div>
                 ${areaRows}
                 ${notes}
             `;
-            document.getElementById('mainConfirmBtn').disabled = !hasAcceptedTileTerms();
+            document.getElementById('mainConfirmBtn').disabled = !hasAcceptedTileTerms() || officialAreaEmpty;
             document.getElementById('syncOverlay').style.display = 'flex';
         }
 
@@ -2524,21 +3008,29 @@
             confirmSync();
         }
 
+        /* Tiles of one zoom's range that a map asks for: all of them, or for official photos those touching the coverage. */
+        function countRangeTiles(provider, mapType, z, r) {
+            if (provider !== 'OFFICIAL') return (r.xMax - r.xMin + 1) * (r.yMax - r.yMin + 1);
+            let count = 0;
+            forEachCoveredSpan(mapType, z, r, (y, x0, x1) => { count += x1 - x0 + 1; });
+            return count;
+        }
         /* Number of different tiles in [{provider, mapType, ranges}]: a tile shared by overlapping areas counts once. */
         function countUniqueTiles(items) {
             const groups = {};
             items.forEach(({ provider, mapType, ranges }) => {
                 Object.entries(ranges).forEach(([z, r]) => (groups[`${provider}/${mapType}/${z}`] ||= []).push(r));
             });
-            return Object.values(groups).reduce((sum, rects) => {
+            return Object.entries(groups).reduce((sum, [key, rects]) => {
+                const [provider, mapType, z] = key.split('/');
                 const cuts = [...new Set(rects.flatMap(r => [r.xMin, r.xMax + 1]))].sort((a, b) => a - b);
                 for (let i = 0; i < cuts.length - 1; i++) {
-                    let covered = 0, end = -Infinity;
+                    let end = -Infinity;
                     rects.filter(r => r.xMin <= cuts[i] && r.xMax >= cuts[i]).sort((a, b) => a.yMin - b.yMin).forEach(r => {
-                        covered += Math.max(0, r.yMax - Math.max(r.yMin - 1, end));
+                        const yMin = Math.max(r.yMin, end + 1);   // the rows no earlier rectangle has
+                        if (yMin <= r.yMax) sum += countRangeTiles(provider, mapType, +z, { xMin: cuts[i], xMax: cuts[i + 1] - 1, yMin, yMax: r.yMax });
                         end = Math.max(end, r.yMax);
                     });
-                    sum += covered * (cuts[i + 1] - cuts[i]);
                 }
                 return sum;
             }, 0);
@@ -2555,6 +3047,15 @@
             return ranges;
         }
 
+        /* Is some tile of this range asked for by both maps? (Official photos leave out what lies outside their coverage.) */
+        function hasCommonTile(a, b, z, r) {
+            if (a.provider !== 'OFFICIAL') [a, b] = [b, a];
+            if (a.provider !== 'OFFICIAL') return true;
+            let found = false;
+            forEachCoveredSpan(a.mapType, z, r, (y, x0, x1) => { found ||= countRangeTiles(b.provider, b.mapType, z, { xMin: x0, xMax: x1, yMin: y, yMax: y }) > 0; });
+            return found;
+        }
+
         /* Pairs of areas whose different maps would be written to the same file paths (e.g. Yaapu ignores the provider). */
         function findPathClashes(areas, target) {
             const clashes = [];
@@ -2565,8 +3066,8 @@
                 const clash = Object.keys(a.ranges).some(z => {
                     const p = a.ranges[z], q = b.ranges[z];
                     if (!q) return false;
-                    const x = Math.max(p.xMin, q.xMin), y = Math.max(p.yMin, q.yMin);
-                    return x <= Math.min(p.xMax, q.xMax) && y <= Math.min(p.yMax, q.yMax) && pathOf(a, +z, x, y) === pathOf(b, +z, x, y);
+                    const x = Math.max(p.xMin, q.xMin), y = Math.max(p.yMin, q.yMin), xMax = Math.min(p.xMax, q.xMax), yMax = Math.min(p.yMax, q.yMax);
+                    return x <= xMax && y <= yMax && pathOf(a, +z, x, y) === pathOf(b, +z, x, y) && hasCommonTile(a.cfg, b.cfg, +z, { xMin: x, xMax, yMin: y, yMax });
                 });
                 if (clash) clashes.push(`#${i + 1} and #${j + 1}`);
             }));
@@ -2577,11 +3078,16 @@
         function makeAreaJob(layer, number, target) {
             const cfg = Object.assign({}, layer.cfg), ranges = getAreaRanges(layer), tiles = [];
             Object.entries(ranges).forEach(([z, r]) => {
+                if (cfg.provider === 'OFFICIAL') {   // only the tiles touching the coverage
+                    forEachCoveredSpan(cfg.mapType, +z, r, (y, x0, x1) => { for (let x = x0; x <= x1; x++) tiles.push({ z: +z, x, y }); });
+                    return;
+                }
                 for (let x = r.xMin; x <= r.xMax; x++) {
                     for (let y = r.yMin; y <= r.yMax; y++) tiles.push({ z: +z, x, y });
                 }
             });
-            const job = { number, tiles, ranges, cfg, provider: cfg.provider, mapType: cfg.mapType, files: [], state: 'waiting', failed: 0, note: '', skipped: false,
+            /* `blank`: the tiles that came back without a photo (official sources), not written */
+            const job = { number, tiles, ranges, cfg, provider: cfg.provider, mapType: cfg.mapType, server: getServerKey(cfg), files: [], state: 'waiting', failed: 0, blank: [], note: '', skipped: false,
                 exportCfg: target === 'export' ? getExportConfig(cfg.provider, cfg.mapType) : null,
                 areaText: formatArea(L.GeometryUtil.geodesicArea(layer.getLatLngs()[0])) };
             job.stopPromise = new Promise(resolve => { job.stop = () => resolve(null); });
@@ -2592,6 +3098,7 @@
         function getJobStateText(job) {
             if (job.state === 'waiting') return job.skipped ? 'Skipped' : 'Waiting';
             if (job.state === 'running') return job.skipped ? 'Skipping…' : 'Downloading';
+            if (job.state === 'done' && job.blank.length && job.blank.length >= job.tiles.length) return 'No photos';   // an official area with nothing in it
             if (job.state === 'done') return job.failed ? `${job.failed} failed tile(s)` : 'Done';
             if (job.state === 'error') return `Failed: ${job.note}`;
             return job.state === 'skipped' ? 'Skipped' : 'Not run';
@@ -2633,9 +3140,10 @@
         }
 
         /* After a provider refused BLOCK_ASK_AFTER tiles in a row, pause the downloads and ask. Stop skips the rest of
-           that provider's areas (finished areas are kept); Continue goes on but drops the automatic retry for it. */
-        function askAboutRefusals(provider, settings) {
-            const name = PROVIDER_TERMS[provider].name;
+           that provider's areas (finished areas are kept); Continue goes on but drops the automatic retry for it.
+           `server`: see getServerKey. */
+        function askAboutRefusals(server, settings) {
+            const name = getServerTerms(server).name;
             appendLog(`⚠️ ${name} refused ${BLOCK_ASK_AFTER} tiles in a row. Waiting for your answer…`, true);
             document.getElementById('blockPromptText').innerText = `⚠️ ${name} refused the last ${BLOCK_ASK_AFTER} tiles. It may be limiting or blocking your connection (or it has no tiles here, or you are offline). Stop now to protect your connection, or continue.`;
             document.getElementById('blockPrompt').style.display = 'block';
@@ -2644,13 +3152,13 @@
                 const answer = choice => {
                     hideBlockPrompt();
                     settings.blockAsk = settings.blockAskFor = null;
-                    settings.blockStreak[provider] = 0;
+                    settings.blockStreak[server] = 0;
                     if (choice === 'stop') {
                         appendLog(`Stopped the remaining ${name} downloads.`, true);
-                        queueJobs.forEach(job => { if (job.provider === provider && !job.skipped && (job.state === 'waiting' || job.state === 'running')) { job.blocked = true; job.skip(); } });
+                        queueJobs.forEach(job => { if (job.server === server && !job.skipped && (job.state === 'waiting' || job.state === 'running')) { job.blocked = true; job.skip(); } });
                         renderQueue(queueJobs);
                     } else {
-                        settings.noRetry.add(provider);
+                        settings.noRetry.add(server);
                         appendLog(`Continuing with ${name}. Its failed tiles will not be retried automatically.`, true);
                     }
                     resolve();
@@ -2663,14 +3171,14 @@
         /* Download one area to the SD card, or collect its files in job.files for the ZIP. */
         async function runAreaJob(job, settings) {
             const { run, several, target, outHandle, isZipMode, forceOverwrite, profile, cachePrefix, fetched, errorStreak, blockStreak, noRetry } = settings;
-            const { provider, mapType, exportCfg, tiles } = job;
+            const { provider, mapType, server, exportCfg, tiles } = job;
             let total = tiles.length, processed = 0, failedCount = 0, errorCount = 0;
             const startTime = Date.now();
             /* True once this area must not be worked on any more: Cancel, a newer run, or Skip. */
             const stopped = () => syncAborted || run !== syncRunId || job.skipped;
             const pause = ms => Promise.race([sleep(ms), job.stopPromise]);
             /* An open question about this area's provider: no new requests to it, and no retries of a slow tile. */
-            const askingAboutMe = () => !!settings.blockAsk && settings.blockAskFor === provider;
+            const askingAboutMe = () => !!settings.blockAsk && settings.blockAskFor === server;
             const fetchTile = (z, x, y, canvas, ctx) => fetchResizedTileBlobWithRetry(provider, mapType, z, x, y, canvas, ctx, profile, () => stopped() || askingAboutMe());
             const logPrefix = several ? `Area ${job.number}: ` : '';
             let lastProgressUpdate = 0;
@@ -2700,8 +3208,8 @@
             pushProgress(true);
 
             let nextTileIndex = 0;
-            errorStreak[provider] ||= 0;
-            blockStreak[provider] ||= 0;
+            errorStreak[server] ||= 0;
+            blockStreak[server] ||= 0;
             const failedTiles = [];
             const workerCount = Math.max(1, Math.min(TILE_CONCURRENCY, tiles.length));
 
@@ -2721,18 +3229,19 @@
                         /* Force Overwrite loads each tile once per run, even if several areas share it. */
                         if (!zipCache[tileId] || (forceOverwrite && !fetched.has(tileId))) {
                             /* Slow down after errors, but only before a real download: tiles already loaded need no wait. */
-                            if (errorStreak[provider] >= 5) await pause(1500);
-                            else if (errorStreak[provider] >= 2) await pause(500);
+                            if (errorStreak[server] >= 5) await pause(1500);
+                            else if (errorStreak[server] >= 2) await pause(500);
                             if (askingAboutMe()) await Promise.race([settings.blockAsk, job.stopPromise]);   // the question may have come during the pause
                             if (stopped()) break;
                             fetchStart = Date.now();
                             zipCache[tileId] = await fetchTile(z, x, y, canvas, ctx);
                             fetchStart = 0;
                             fetched.add(tileId);
-                            errorStreak[provider] = 0;
-                            blockStreak[provider] = 0;
+                            errorStreak[server] = 0;
+                            blockStreak[server] = 0;
                         }
                         if (stopped()) break;
+                        if (zipCache[tileId] === BLANK_TILE) { job.blank.push(tileId); continue; }
 
                         const pathArr = getTilePath(target, isZipMode, provider, mapType, z, x, y, exportCfg);
                         if (outHandle) {
@@ -2750,7 +3259,7 @@
                         if (stopped()) break;
                         failedCount++;
                         errorCount++;
-                        errorStreak[provider]++;
+                        errorStreak[server]++;
                         failedTiles.push({ z, x, y });
                         appendLog(`${logPrefix}Tile failed: z${z} x${x} y${y} (${e.message})`, true);
                         if (errorCount === 10) {
@@ -2758,9 +3267,9 @@
                         }
                         /* Refused quickly, again and again (not a slow timeout, not an SD write error): ask before going on.
                            Once per provider per run: after Continue it is not asked again. */
-                        if (refusedFast && ++blockStreak[provider] >= BLOCK_ASK_AFTER && !settings.blockAsk && !noRetry.has(provider)) {
-                            settings.blockAsk = askAboutRefusals(provider, settings);
-                            settings.blockAskFor = provider;
+                        if (refusedFast && ++blockStreak[server] >= BLOCK_ASK_AFTER && !settings.blockAsk && !noRetry.has(server)) {
+                            settings.blockAsk = askAboutRefusals(server, settings);
+                            settings.blockAskFor = server;
                         }
                     } finally {
                         processed++;
@@ -2774,8 +3283,8 @@
             if (!several && failedCount === 0) clearLog();
 
             /* Auto-retry failed tiles after cooldown — rate limits likely expired by now. Not for a provider the user was asked about. */
-            if (failedTiles.length > 0 && noRetry.has(provider)) {
-                appendLog(`${logPrefix}No automatic retry: ${PROVIDER_TERMS[provider].name} was refusing requests. Try again later with Force Overwrite.`, true);
+            if (failedTiles.length > 0 && noRetry.has(server)) {
+                appendLog(`${logPrefix}No automatic retry: ${getServerTerms(server).name} was refusing requests. Try again later with Force Overwrite.`, true);
             } else if (failedTiles.length > 0) {
                 const retryCount = failedTiles.length;
                 appendLog(`\n🔄 Retrying ${retryCount} failed tile(s) after cooldown...`, false);
@@ -2796,11 +3305,13 @@
                         try {
                             zipCache[tileId] = await fetchTile(z, x, y, canvas, ctx);
                             fetched.add(tileId);
-                            errorStreak[provider] = 0;
-                            blockStreak[provider] = 0;
+                            errorStreak[server] = 0;
+                            blockStreak[server] = 0;
                             if (stopped()) break;
                             const pathArr = getTilePath(target, isZipMode, provider, mapType, z, x, y, exportCfg);
-                            if (outHandle) {
+                            if (zipCache[tileId] === BLANK_TILE) {
+                                job.blank.push(tileId);
+                            } else if (outHandle) {
                                 let currentDir = outHandle;
                                 for (let i = 0; i < pathArr.length - 1; i++) {
                                     currentDir = await currentDir.getDirectoryHandle(pathArr[i], { create: true });
@@ -2815,7 +3326,7 @@
                         } catch (e) {
                             if (await stopIfCardLost(e, settings)) break;
                             if (stopped()) break;
-                            errorStreak[provider]++;
+                            errorStreak[server]++;
                             appendLog(`❌ ${logPrefix}Retry failed: z${z} x${x} y${y}`, true);
                         }
                         document.getElementById('downloadStatus').innerText = `Retrying: ${ci + 1} / ${retryCount} (recovered: ${retryRecovered})`;
@@ -2872,8 +3383,8 @@
            Not NOTICE.txt, so it never replaces the terrain ZIP's notice when both are unpacked onto one card. */
         function buildTileNotice(jobs) {
             const lines = [...new Set(jobs.map(j => {
-                const t = PROVIDER_TERMS[j.provider];
-                return `- ${t.name} ${j.mapType}: ${t.credit}. Terms: ${t.terms}`;
+                const t = getServerTerms(j.server);
+                return `- ${t.name} ${j.provider === 'OFFICIAL' ? 'aerial photos' : j.mapType}: ${t.credit}. Terms: ${t.terms}`;
             }))];
             return ['Map tiles downloaded with High-Resolution Map Generator', 'https://martinovem.github.io/High-Resolution-Map-Generator/',
                 `Date: ${new Date().toISOString().slice(0, 10)}`, '', 'Map data in this archive:', ...lines, '',
@@ -2927,7 +3438,7 @@
             /* An area stopped because its provider kept refusing shows why. */
             const skippedState = job => {
                 if (!job.blocked) return 'skipped';
-                job.note = `${PROVIDER_TERMS[job.provider].name} refused requests`;
+                job.note = `${getServerTerms(job.server).name} refused requests`;
                 return 'error';
             };
             for (const job of jobs) {
@@ -2963,7 +3474,8 @@
             if (run !== syncRunId) return;
             hideBlockPrompt();   // every area has run: an unanswered question (its area was skipped) no longer matters
 
-            if (zip && jobs.some(j => j.state === 'done')) {
+            /* No ZIP when no tile was written (an official area where every tile came back without a photo). */
+            if (zip && jobs.some(j => j.state === 'done') && Object.values(zip.files).some(f => !f.dir)) {
                 renderQueue(jobs);
                 document.getElementById('modalHeader').innerText = 'Building ZIP…';
                 try {
@@ -2971,6 +3483,7 @@
                     const blob = await zip.generateAsync({ type: 'blob' });
                     if (run !== syncRunId) return;
                     saveAs(blob, getZipFileName(target, profile));
+                    settings.zipSaved = true;
                 } catch (e) {
                     appendLog(`ZIP failed: ${e.message}`, true);
                     alert(`Could not build the ZIP: ${e.message}. Try fewer or smaller areas.`);
@@ -2985,7 +3498,7 @@
             if (!several && jobs[0].failed > 0) {
                 document.getElementById('downloadStatus').innerText = `Completed with ${jobs[0].failed} failed tile(s).`;
                 await sleep(700);
-                alert(`Sync finished with ${jobs[0].failed} failed tile(s). Please retry with Force Overwrite.`);
+                alert(`Sync finished with ${jobs[0].failed} failed tile(s).${isZipMode && !settings.zipSaved ? ' No ZIP was saved: no tile was written.' : ''} Please retry with Force Overwrite.`);
                 closeSync();
                 return;
             }
@@ -2998,28 +3511,36 @@
             const { provider, mapType, minZoom, maxZoom } = jobs[0].cfg;
             const done = jobs.filter(j => j.state === 'done');
             const allGood = done.length === jobs.length && done.every(j => !j.failed);
-            const totalTiles = countUniqueTiles(done).toLocaleString();
+            const requested = countUniqueTiles(done), totalTiles = requested.toLocaleString();
+            const blank = new Set(done.flatMap(j => j.blank)).size;   // came back without a photo, not written
+            const nothingWritten = blank > 0 && blank === requested;
             const isExport = target === 'export';
             document.getElementById('modalHeader').innerText = !allGood ? 'Queue Finished' : (isExport ? 'Export Complete!' : 'Sync Complete!');
-            let completeMsg = isExport ? 'Export complete! The ZIP download has started.' : 'Sync complete! All tiles exported successfully.';
+            let completeMsg = isExport ? 'Export complete! The ZIP download has started.' : `Sync complete!${blank ? '' : ' All tiles exported successfully.'}`;
             if (several) {
                 const failedTiles = jobs.filter(j => j.state === 'done' || j.state === 'error').reduce((n, j) => n + j.failed, 0);
                 completeMsg = `${done.length} of ${jobs.length} areas completed.`;
                 if (failedTiles) completeMsg += ` ${failedTiles} tile(s) failed: see the log, then run again with Force Overwrite.`;
-                if (isZipMode && done.length) completeMsg += ' The ZIP download has started.';
+                if (isZipMode && settings.zipSaved) completeMsg += ' The ZIP download has started.';
+                else if (isZipMode && done.length) completeMsg += ' No ZIP was saved: no tile was written.';
             } else if (jobs[0].blocked) {
                 document.getElementById('modalHeader').innerText = 'Download Stopped';
-                completeMsg = `Stopped because ${PROVIDER_TERMS[provider].name} was refusing requests.` + (isZipMode ? ' No ZIP was saved.' : ' Tiles written before the stop stay on the card.');
+                completeMsg = `Stopped because ${getServerTerms(jobs[0].server).name} was refusing requests.` + (isZipMode ? ' No ZIP was saved.' : ' Tiles written before the stop stay on the card.');
+            }
+            if (nothingWritten) {
+                document.getElementById('modalHeader').innerText = 'No Photos';
+                if (!several) completeMsg = `No photos in this area: nothing was written${isZipMode ? ' and no ZIP was saved' : ''}.`;
             }
             document.getElementById('syncInfo').innerHTML = `
                 <div class="sync-info-row"><span>Target Widget:</span><span>${getTargetDisplayName(target)}</span></div>
                 <div class="sync-info-row"><span>${several || jobs[0].blocked ? 'Tiles in completed areas' : 'Total Tiles'}:</span><span>${totalTiles}</span></div>
+                ${blank ? `<div class="sync-info-row"><span>No Photo (not written):</span><span>${blank.toLocaleString()}</span></div>` : ''}
                 <div class="sync-info-row"><span>Project Name:</span><span>${document.getElementById('projectName').value}</span></div>
                 ${several ? getExamplePathRows(target, done.map(j => j.cfg)) : `<div class="sync-info-row"><span>Zoom Range:</span><span>${minZoom} - ${maxZoom}</span></div>
                 <div class="sync-info-row"><span>Area:</span><span>${jobs[0].areaText}</span></div>
                 <div class="sync-info-row"><span>Example Path:</span><span style="font-size:10px;">${getExamplePath(target, provider, mapType)}</span></div>`}
                 <div id="summaryQueue" style="margin-top:10px; max-height:160px; overflow-y:auto;"></div>
-                <div style='margin:18px 0 0 0; text-align:center; color:${!several && jobs[0].blocked ? '#ff9800' : '#87b025'}; font-size:16px; font-weight:bold;'>${completeMsg}</div>
+                <div style='margin:18px 0 0 0; text-align:center; color:${(!several && jobs[0].blocked) || nothingWritten ? '#ff9800' : '#87b025'}; font-size:16px; font-weight:bold;'>${completeMsg}</div>
             `;
             if (several) document.getElementById('summaryQueue').replaceChildren(...buildQueueRows(jobs, false));
             document.getElementById('progressSection').style.display = 'none';
@@ -3252,12 +3773,14 @@
             if (isTerrain) {
                 if (currentLayer) map.removeLayer(currentLayer);
                 if (map.hasLayer(esriLabels)) map.removeLayer(esriLabels);
+                removeOfficialLayers();
                 currentLayer = osmLayer;
                 currentLayer.addTo(map);
                 mapContainer.classList.remove('dark-contrast-theme');
             } else {
                 if (preTerrainMapType) {
-                    document.getElementById('mapTypeChoice').value = preTerrainMapType;
+                    /* the official source list only takes a source: another provider's map type would empty it */
+                    if (document.getElementById('provider').value !== 'OFFICIAL' || OFFICIAL_SOURCES[preTerrainMapType]) document.getElementById('mapTypeChoice').value = preTerrainMapType;
                     preTerrainMapType = null;
                 }
                 switchMapLayer();
