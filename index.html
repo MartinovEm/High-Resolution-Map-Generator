@@ -352,6 +352,7 @@
         <button id="restoreBtn" onclick="restoreSettings()" style="padding: 6px 10px; font-size: 12px; background: #ff4444; color: white;" aria-label="Restore Settings">🔄 Restore Settings</button>
         <button id="installBtn" type="button" style="display:none; padding: 6px 10px; font-size: 12px; background: #2a2a2a; color: #87b025; border: 1px solid #444;" aria-label="Install as app" aria-controls="installNote" aria-expanded="false">📱 Install as app</button>
         <div id="installNote" role="status" style="display:none; font-size: 11px; color: #ff9800; font-style: italic; margin-top: 4px;"></div>
+        <div style="font-size: 11px; text-align: center;"><a href="https://github.com/MartinovEm/High-Resolution-Map-Generator#terms-of-use-and-responsibility" target="_blank" rel="noopener" style="color: #87b025;">Terms of use and responsibility</a></div>
     </div>
 
     <div id="map" oncontextmenu="return false;">
@@ -372,7 +373,11 @@
                 <div id="queueList"></div>
                 <div class="progress-bar-bg"><div id="progressFill"></div></div>
                 <div id="downloadStatus" style="font-size: 11px; text-align: center; color: #aaa; margin-top: -15px; margin-bottom: 10px;">Ready...</div>
-                <div class="modal-buttons"><button class="btn-cancel" onclick="abortSync()">Cancel</button></div>
+                <div id="blockPrompt" style="display:none; margin:10px 0; padding:10px; border:1px solid #ff9800; border-radius:4px;">
+                    <div id="blockPromptText" style="font-size:12px; color:#ff9800; line-height:1.4;"></div>
+                    <div class="modal-buttons"><button id="blockStopBtn" type="button" class="btn-confirm">Stop</button><button id="blockContinueBtn" type="button" class="btn-cancel">Continue</button></div>
+                </div>
+                <div class="modal-buttons"><button id="progressCancelBtn" class="btn-cancel" onclick="abortSync()">Cancel</button></div>
             </div>
             <div class="modal-buttons" id="modalActions">
                 <button class="btn-cancel" onclick="closeSync()">Cancel</button>
@@ -2119,6 +2124,8 @@
         /* Export pipeline state and throttling configuration. */
         let zipCache = {}, syncAborted = false;
         const TILE_CONCURRENCY = 4;
+        /* A provider that refuses this many tiles in a row, each in under FAST_REFUSAL_MS, is probably limiting or blocking us: pause and ask. */
+        const BLOCK_ASK_AFTER = 10, FAST_REFUSAL_MS = 1500;
         const MAX_TILE_RETRIES = 2;
         const MAX_FILE_WRITE_RETRIES = 2;
         const MIN_TILE_BLOB_BYTES = 128;
@@ -2372,6 +2379,8 @@
 
         /* Show the export confirmation dialog with a summary of the current selection. */
         function startSync() {
+            /* The button behind an open dialog can still be reached with the keyboard: never start a second run that way. */
+            if (document.getElementById('syncOverlay').style.display === 'flex') return;
                         // Always reset modal buttons to Cancel/Confirm Sync
                         const modalActions = document.getElementById('modalActions');
                         const cancelBtn = modalActions.querySelector('.btn-cancel, .btn-confirm');
@@ -2492,7 +2501,7 @@
         }
 
         /* Hide the sync modal without changing any other map state. */
-        function closeSync() { document.getElementById('syncOverlay').style.display = 'none'; document.getElementById('mainConfirmBtn').disabled = false; const tib = document.getElementById('terrainImportBtn'); if (tib) tib.style.display = 'none'; }
+        function closeSync() { document.getElementById('syncOverlay').style.display = 'none'; document.getElementById('mainConfirmBtn').disabled = false; hideBlockPrompt(); const tib = document.getElementById('terrainImportBtn'); if (tib) tib.style.display = 'none'; }
 
         /* Route the confirmation button to SD-card mode or ZIP fallback mode. */
         function handleConfirmClick() {
@@ -2618,16 +2627,51 @@
             list.replaceChildren(...(jobs.length > 1 ? buildQueueRows(jobs, true) : []));
         }
 
+        function hideBlockPrompt() {
+            document.getElementById('blockPrompt').style.display = 'none';
+            document.getElementById('progressCancelBtn').style.display = '';
+        }
+
+        /* After a provider refused BLOCK_ASK_AFTER tiles in a row, pause the downloads and ask. Stop skips the rest of
+           that provider's areas (finished areas are kept); Continue goes on but drops the automatic retry for it. */
+        function askAboutRefusals(provider, settings) {
+            const name = PROVIDER_TERMS[provider].name;
+            appendLog(`⚠️ ${name} refused ${BLOCK_ASK_AFTER} tiles in a row. Waiting for your answer…`, true);
+            document.getElementById('blockPromptText').innerText = `⚠️ ${name} refused the last ${BLOCK_ASK_AFTER} tiles. It may be limiting or blocking your connection (or it has no tiles here, or you are offline). Stop now to protect your connection, or continue.`;
+            document.getElementById('blockPrompt').style.display = 'block';
+            document.getElementById('progressCancelBtn').style.display = 'none';
+            return new Promise(resolve => {
+                const answer = choice => {
+                    hideBlockPrompt();
+                    settings.blockAsk = settings.blockAskFor = null;
+                    settings.blockStreak[provider] = 0;
+                    if (choice === 'stop') {
+                        appendLog(`Stopped the remaining ${name} downloads.`, true);
+                        queueJobs.forEach(job => { if (job.provider === provider && !job.skipped && (job.state === 'waiting' || job.state === 'running')) { job.blocked = true; job.skip(); } });
+                        renderQueue(queueJobs);
+                    } else {
+                        settings.noRetry.add(provider);
+                        appendLog(`Continuing with ${name}. Its failed tiles will not be retried automatically.`, true);
+                    }
+                    resolve();
+                };
+                document.getElementById('blockStopBtn').onclick = () => answer('stop');
+                document.getElementById('blockContinueBtn').onclick = () => answer('continue');
+            });
+        }
+
         /* Download one area to the SD card, or collect its files in job.files for the ZIP. */
         async function runAreaJob(job, settings) {
-            const { run, several, target, outHandle, isZipMode, forceOverwrite, profile, cachePrefix, fetched, errorStreak } = settings;
+            const { run, several, target, outHandle, isZipMode, forceOverwrite, profile, cachePrefix, fetched, errorStreak, blockStreak, noRetry } = settings;
             const { provider, mapType, exportCfg, tiles } = job;
             let total = tiles.length, processed = 0, failedCount = 0, errorCount = 0;
             const startTime = Date.now();
             /* True once this area must not be worked on any more: Cancel, a newer run, or Skip. */
             const stopped = () => syncAborted || run !== syncRunId || job.skipped;
             const pause = ms => Promise.race([sleep(ms), job.stopPromise]);
-            const fetchTile = (z, x, y, canvas, ctx) => fetchResizedTileBlobWithRetry(provider, mapType, z, x, y, canvas, ctx, profile, stopped);
+            /* An open question about this area's provider: no new requests to it, and no retries of a slow tile. */
+            const askingAboutMe = () => !!settings.blockAsk && settings.blockAskFor === provider;
+            const fetchTile = (z, x, y, canvas, ctx) => fetchResizedTileBlobWithRetry(provider, mapType, z, x, y, canvas, ctx, profile, () => stopped() || askingAboutMe());
             const logPrefix = several ? `Area ${job.number}: ` : '';
             let lastProgressUpdate = 0;
 
@@ -2657,27 +2701,36 @@
 
             let nextTileIndex = 0;
             errorStreak[provider] ||= 0;
+            blockStreak[provider] ||= 0;
             const failedTiles = [];
             const workerCount = Math.max(1, Math.min(TILE_CONCURRENCY, tiles.length));
 
             const workers = Array.from({ length: workerCount }, async () => {
                 const { canvas, ctx } = createWorkerCanvas(profile.size);
                 while (!stopped()) {
+                    /* While the user is being asked about refusals, no new tile is requested. */
+                    if (askingAboutMe()) await Promise.race([settings.blockAsk, job.stopPromise]);
+                    if (stopped()) break;
                     const currentIndex = nextTileIndex++;
                     if (currentIndex >= tiles.length) break;
 
                     const { z, x, y } = tiles[currentIndex];
                     const tileId = `${cachePrefix}${provider}/${mapType}/${z}/${x}/${y}`;
+                    let fetchStart = 0;
                     try {
                         /* Force Overwrite loads each tile once per run, even if several areas share it. */
                         if (!zipCache[tileId] || (forceOverwrite && !fetched.has(tileId))) {
                             /* Slow down after errors, but only before a real download: tiles already loaded need no wait. */
                             if (errorStreak[provider] >= 5) await pause(1500);
                             else if (errorStreak[provider] >= 2) await pause(500);
+                            if (askingAboutMe()) await Promise.race([settings.blockAsk, job.stopPromise]);   // the question may have come during the pause
                             if (stopped()) break;
+                            fetchStart = Date.now();
                             zipCache[tileId] = await fetchTile(z, x, y, canvas, ctx);
+                            fetchStart = 0;
                             fetched.add(tileId);
                             errorStreak[provider] = 0;
+                            blockStreak[provider] = 0;
                         }
                         if (stopped()) break;
 
@@ -2692,6 +2745,7 @@
                             job.files.push([pathArr.join('/'), zipCache[tileId]]);
                         }
                     } catch (e) {
+                        const refusedFast = fetchStart && Date.now() - fetchStart < FAST_REFUSAL_MS;   // timed before the card check, which can be slow
                         if (await stopIfCardLost(e, settings)) break;
                         if (stopped()) break;
                         failedCount++;
@@ -2701,6 +2755,12 @@
                         appendLog(`${logPrefix}Tile failed: z${z} x${x} y${y} (${e.message})`, true);
                         if (errorCount === 10) {
                             appendLog('⚠️ Too many errors — tile provider may be rate-limiting. The tool will auto-throttle to recover.', true);
+                        }
+                        /* Refused quickly, again and again (not a slow timeout, not an SD write error): ask before going on.
+                           Once per provider per run: after Continue it is not asked again. */
+                        if (refusedFast && ++blockStreak[provider] >= BLOCK_ASK_AFTER && !settings.blockAsk && !noRetry.has(provider)) {
+                            settings.blockAsk = askAboutRefusals(provider, settings);
+                            settings.blockAskFor = provider;
                         }
                     } finally {
                         processed++;
@@ -2713,8 +2773,10 @@
             if (stopped()) return;
             if (!several && failedCount === 0) clearLog();
 
-            /* Auto-retry failed tiles after cooldown — rate limits likely expired by now. */
-            if (failedTiles.length > 0) {
+            /* Auto-retry failed tiles after cooldown — rate limits likely expired by now. Not for a provider the user was asked about. */
+            if (failedTiles.length > 0 && noRetry.has(provider)) {
+                appendLog(`${logPrefix}No automatic retry: ${PROVIDER_TERMS[provider].name} was refusing requests. Try again later with Force Overwrite.`, true);
+            } else if (failedTiles.length > 0) {
                 const retryCount = failedTiles.length;
                 appendLog(`\n🔄 Retrying ${retryCount} failed tile(s) after cooldown...`, false);
                 document.getElementById('downloadStatus').innerText = `Cooling down before retry...`;
@@ -2735,6 +2797,7 @@
                             zipCache[tileId] = await fetchTile(z, x, y, canvas, ctx);
                             fetched.add(tileId);
                             errorStreak[provider] = 0;
+                            blockStreak[provider] = 0;
                             if (stopped()) break;
                             const pathArr = getTilePath(target, isZipMode, provider, mapType, z, x, y, exportCfg);
                             if (outHandle) {
@@ -2841,6 +2904,7 @@
             document.getElementById('modalActions').style.display = 'none';
             document.getElementById('overwriteSection').style.display = 'none';
             document.getElementById('progressSection').style.display = 'block';
+            hideBlockPrompt();
 
             const profile = getOutputProfile(target);
             const jobs = getAreas().map((layer, i) => makeAreaJob(layer, i + 1, target));
@@ -2849,6 +2913,7 @@
             const settings = {
                 run, several, target, outHandle, isZipMode, profile,
                 fetched: new Set(), errorStreak: {},
+                blockStreak: {}, noRetry: new Set(), blockAsk: null, blockAskFor: null,   /* fast refusals in a row, providers not retried, the open question and its provider */
                 forceOverwrite: document.getElementById('overwriteToggle').checked,
                 /* Cached tile blobs are only reusable for the same output size, format and JPEG quality (b14ckyy 70 %, Yaapu 80 %). */
                 cachePrefix: `${profile.size}/${profile.ext}/${profile.quality || ''}/`
@@ -2859,9 +2924,15 @@
             /* A cancelled run may still be waiting for its last tiles. */
             await queueRunning;
 
+            /* An area stopped because its provider kept refusing shows why. */
+            const skippedState = job => {
+                if (!job.blocked) return 'skipped';
+                job.note = `${PROVIDER_TERMS[job.provider].name} refused requests`;
+                return 'error';
+            };
             for (const job of jobs) {
                 if (run !== syncRunId) return;
-                if (job.skipped) { job.state = 'skipped'; renderQueue(jobs); continue; }
+                if (job.skipped) { job.state = skippedState(job); renderQueue(jobs); continue; }
                 if (outHandle && several) {
                     let granted = false;
                     try { granted = await outHandle.queryPermission({ mode: 'readwrite' }) === 'granted'; } catch (e) {}
@@ -2877,7 +2948,7 @@
                     const running = runAreaJob(job, settings);
                     queueRunning = running.catch(() => {});
                     await running;
-                    job.state = job.skipped ? 'skipped' : 'done';
+                    job.state = job.skipped ? skippedState(job) : 'done';
                     if (job.state === 'done' && job.failed > 0 && job.failed === job.tiles.length) { job.state = 'error'; job.note = 'all tiles failed'; }
                     if (zip && job.state === 'done' && run === syncRunId) job.files.forEach(([path, blob]) => zip.file(path, blob));
                 } catch (e) {
@@ -2890,6 +2961,7 @@
                 if (run !== syncRunId) return;
             }
             if (run !== syncRunId) return;
+            hideBlockPrompt();   // every area has run: an unanswered question (its area was skipped) no longer matters
 
             if (zip && jobs.some(j => j.state === 'done')) {
                 renderQueue(jobs);
@@ -2908,7 +2980,7 @@
             }
 
             /* Full-resolution tiles are large: drop them from the in-memory cache once the ZIP is complete. */
-            if (target === 'export' && jobs.every(j => !j.failed)) Object.keys(zipCache).forEach(k => { if (k.startsWith(settings.cachePrefix)) delete zipCache[k]; });
+            if (target === 'export' && jobs.every(j => !j.failed && !j.blocked)) Object.keys(zipCache).forEach(k => { if (k.startsWith(settings.cachePrefix)) delete zipCache[k]; });
 
             if (!several && jobs[0].failed > 0) {
                 document.getElementById('downloadStatus').innerText = `Completed with ${jobs[0].failed} failed tile(s).`;
@@ -2935,16 +3007,19 @@
                 completeMsg = `${done.length} of ${jobs.length} areas completed.`;
                 if (failedTiles) completeMsg += ` ${failedTiles} tile(s) failed: see the log, then run again with Force Overwrite.`;
                 if (isZipMode && done.length) completeMsg += ' The ZIP download has started.';
+            } else if (jobs[0].blocked) {
+                document.getElementById('modalHeader').innerText = 'Download Stopped';
+                completeMsg = `Stopped because ${PROVIDER_TERMS[provider].name} was refusing requests.` + (isZipMode ? ' No ZIP was saved.' : ' Tiles written before the stop stay on the card.');
             }
             document.getElementById('syncInfo').innerHTML = `
                 <div class="sync-info-row"><span>Target Widget:</span><span>${getTargetDisplayName(target)}</span></div>
-                <div class="sync-info-row"><span>${several ? 'Tiles in completed areas' : 'Total Tiles'}:</span><span>${totalTiles}</span></div>
+                <div class="sync-info-row"><span>${several || jobs[0].blocked ? 'Tiles in completed areas' : 'Total Tiles'}:</span><span>${totalTiles}</span></div>
                 <div class="sync-info-row"><span>Project Name:</span><span>${document.getElementById('projectName').value}</span></div>
                 ${several ? getExamplePathRows(target, done.map(j => j.cfg)) : `<div class="sync-info-row"><span>Zoom Range:</span><span>${minZoom} - ${maxZoom}</span></div>
                 <div class="sync-info-row"><span>Area:</span><span>${jobs[0].areaText}</span></div>
                 <div class="sync-info-row"><span>Example Path:</span><span style="font-size:10px;">${getExamplePath(target, provider, mapType)}</span></div>`}
                 <div id="summaryQueue" style="margin-top:10px; max-height:160px; overflow-y:auto;"></div>
-                <div style='margin:18px 0 0 0; text-align:center; color:#87b025; font-size:16px; font-weight:bold;'>${completeMsg}</div>
+                <div style='margin:18px 0 0 0; text-align:center; color:${!several && jobs[0].blocked ? '#ff9800' : '#87b025'}; font-size:16px; font-weight:bold;'>${completeMsg}</div>
             `;
             if (several) document.getElementById('summaryQueue').replaceChildren(...buildQueueRows(jobs, false));
             document.getElementById('progressSection').style.display = 'none';
