@@ -1,0 +1,2 @@
+# bash on GitHub's Linux runner needs LF line endings, also after a checkout on Windows
+*.sh text eol=lf
