@@ -438,7 +438,7 @@
     }
     window.addEventListener('DOMContentLoaded', checkFSAccessSupport);
         /*
-         * MapDownloader is a self-contained offline map export tool.
+         * MapDownloader is a self-contained map tile export tool.
          * The code below is organized into five main areas:
          * 1. UI state and responsive layout handling
          * 2. Map setup, layer switching, and drawing controls
@@ -1018,7 +1018,7 @@
             'se-goteborg': { group: 'Europe', name: 'Sweden – Gothenburg', place: 'Gothenburg', res: '25 cm', maxZoom: 20,
                 wms: 'https://opengeodata.goteborg.se/services/ortofoto/wms/v1', layers: 'orto',
                 credit: 'Göteborgs Stad', terms: 'https://creativecommons.org/publicdomain/zero/1.0/' },
-            /* free, with a fair-use condition: Terms: the download service should be used for offline use; automated high-intensity querying to be avoided */
+            /* free, with a fair-use condition: for heavy use its download service is preferred, and automated high-intensity querying is to be avoided */
             'ch': { group: 'Europe', name: 'Switzerland', place: 'Switzerland', res: '10 cm', maxZoom: 20,
                 xyz: 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',
                 credit: '© swisstopo', terms: 'https://www.geo.admin.ch/en/general-terms-of-use-fsdi' },
@@ -3722,7 +3722,7 @@
             }))];
             return ['Map tiles downloaded with High-Resolution Map Generator', 'https://martinovem.github.io/High-Resolution-Map-Generator/',
                 `Date: ${new Date().toISOString().slice(0, 10)}`, '', 'Map data in this archive:', ...lines, '',
-                'The user downloaded these tiles directly from each provider for personal,', 'non-commercial offline use, and is responsible for following each',
+                'The user downloaded these tiles directly from each provider for personal,', 'non-commercial use, and is responsible for following each',
                 "provider's terms. This website does not host or share map tiles.", ''].join('\r\n');
         }
 
