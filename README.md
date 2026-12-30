@@ -90,90 +90,90 @@ Free aerial photos from government mapping agencies, often sharper than the sate
 
 | Continent | Source | Best resolution | Max zoom | Licence / credit |
 |---|---|---|---|---|
-| Europe | Austria (basemap.at) | 15 cm | 20 | CC BY 4.0 |
-| Europe | Belgium – Flanders | 15 cm | 20 | Flemish free open data licence (Vlaamse Open Data Licentie) |
-| Europe | Belgium – Wallonia | 25 cm | 20 | SPW viewing-service conditions ¹ |
-| Europe | Czechia (ČÚZK) | 20 cm | 20 | ČÚZK open data |
-| Europe | Estonia | 25 cm | 18 | Estonian Land Board open data licence ¹ |
-| Europe | Finland – Espoo | 10 cm | 20 | CC BY 4.0 |
-| Europe | Finland – Helsinki | 5 cm | 20 | CC BY 4.0 |
-| Europe | Finland – Jyväskylä | 15 cm | 20 | CC BY 4.0 |
-| Europe | Finland – Turku | 10 cm | 20 | CC BY 4.0 |
-| Europe | Finland – Vantaa | 15 cm | 20 | CC BY 4.0 |
-| Europe | France (IGN) | 20 cm | 19 | Licence Ouverte 2.0 |
-| Europe | France – Hauts-de-France | 5 cm | 20 | Licence Ouverte 2.0 |
-| Europe | France – Lyon Métropole | 5 cm | 20 | Licence Ouverte 2.0 |
-| Europe | France – PCRS 5 cm (4 departments) | 5 cm | 20 | Licence Ouverte (per producer) ¹ |
-| Europe | France – Rennes Métropole | 5 cm | 20 | Licence Ouverte |
-| Europe | Germany – Bavaria | 20 cm | 20 | CC BY 4.0 |
-| Europe | Germany – Berlin | 20 cm | 20 | dl-de/zero-2-0 |
-| Europe | Germany – Brandenburg | 20 cm | 20 | dl-de/by-2-0 |
-| Europe | Germany – Bremen | 10 cm | 20 | CC BY 4.0 |
-| Europe | Germany – Hamburg | 20 cm | 20 | dl-de/by-2-0 |
-| Europe | Germany – Hesse | 20 cm | 20 | Free use (Hessian law, HVGG) |
-| Europe | Germany – Lower Saxony | 20 cm | 20 | CC BY 4.0 |
-| Europe | Germany – NRW | 10 cm | 20 | dl-de/zero-2-0 |
-| Europe | Germany – Rhineland-Palatinate | 20 cm | 20 | dl-de/by-2-0 |
-| Europe | Germany – Saarland | 20 cm | 20 | dl-de/by-2-0 |
-| Europe | Germany – Saxony | 20 cm | 20 | dl-de/by-2-0 |
-| Europe | Germany – Thuringia | 20 cm | 20 (from 9) | CC BY 4.0 |
-| Europe | Italy – AGEA 2022 (6 regions) | 20 cm | 18 | CC BY 4.0 ¹ |
-| Europe | Italy – AGEA 2023 (7 regions) | 20 cm | 18 | CC BY 4.0 ¹ |
-| Europe | Italy – AGEA 2024 (7 regions) | 20 cm | 18 | CC BY 4.0 ¹ |
-| Europe | Italy – Aosta Valley | 20 cm | 20 | CC BY 4.0 |
-| Europe | Italy – Apulia | 20 cm | 20 | not stated ¹ |
-| Europe | Italy – Emilia-Romagna | 20 cm | 20 | not stated ¹ |
-| Europe | Italy – Sicily | 20 cm | 20 | not stated for this service ¹ |
-| Europe | Italy – South Tyrol | 20 cm | 20 | CC BY 4.0 |
-| Europe | Moldova | 20 cm | 20 | not stated ¹ |
-| Europe | Netherlands | 8 cm | 20 | CC BY 4.0 ¹ |
-| Europe | Portugal (DGT) | 25 cm | 20 (from 14) | CC BY 4.0 |
-| Europe | Slovakia | 20 cm | 20 | CC BY 4.0 |
-| Europe | Spain (IGN PNOA) | 25 cm | 20 | CC BY 4.0 |
-| Europe | Spain – Barcelona (ICGC) | 10 cm | 20 | CC BY 4.0 |
-| Europe | Sweden – Gothenburg | 25 cm | 20 | CC0 1.0 |
-| Europe | Switzerland | 10 cm | 20 | Swiss OGD (free use with source), geoservices under fair use ¹ |
-| North America | Canada – Coquitlam | 7.5 cm | 20 | Open Government Licence – Coquitlam ¹ |
-| North America | Canada – Delta | 10 cm | 20 | Open Government Licence – Delta ¹ |
-| North America | Canada – Maple Ridge | 7.5 cm | 20 | Not confirmed ¹ |
-| North America | Canada – Ontario | 16 cm | 19 | Open Government Licence – Ontario |
-| North America | Canada – Quebec | 20 cm | 20 | CC BY 4.0 |
-| North America | Canada – Saskatchewan | 40 cm | 20 | SGIC terms ¹ |
-| North America | USA – Connecticut | 7.5 cm | 20 | Not stated ¹ |
-| North America | USA – Delaware | 15 cm | 20 | No use constraints |
-| North America | USA – Kansas | 30 cm | 20 | Not stated ¹ |
-| North America | USA – Maine | 7.5 cm | 20 | Not stated ¹ |
-| North America | USA – Maryland | 15 cm | 20 | MD iMAP terms (free distribution) |
-| North America | USA – Massachusetts | 15 cm | 20 | MassGIS, public use |
-| North America | USA – Minnesota | 15 cm | 20 | Not stated ¹ |
-| North America | USA – Missouri | 15 cm | 20 | Not stated ¹ |
-| North America | USA – New Hampshire | 15 cm | 20 | Not stated ¹ |
-| North America | USA – New Jersey | 30 cm | 20 | Not stated (acknowledgement appreciated) ¹ |
-| North America | USA – New York | 15 cm | 20 | Public download, "as is" disclaimer only ¹ |
-| North America | USA – North Carolina | 15 cm | 20 | NC OneMap, free use |
-| North America | USA – Ohio | 15 cm | 20 | Public domain (secondary source) ¹ |
-| North America | USA – Oregon | 30 cm | 20 | No use constraints |
-| North America | USA – Pennsylvania | 30 cm | 20 | Not stated ¹ |
-| North America | USA – Philadelphia | 2.5 cm | 20 | City of Philadelphia License ¹ |
-| North America | USA – Rhode Island | 7.5 cm | 20 | Not stated ¹ |
-| North America | USA – San Francisco | 8 cm | 20 (from 10) | PDDL (DataSF general terms) ¹ |
-| North America | USA – Vermont | 15 cm | 19 | Unrestricted public use |
-| North America | USA – Virginia | 15 cm | 19 | VGIN data usage terms ¹ |
-| North America | USA – Washington DC | 8 cm | 20 | CC BY 4.0 |
-| North America | USA – whole country (NAIP) | 60 cm | 18 | Public domain (USDA / USGS) |
-| North America | USA – Wisconsin | 7.5 cm | 20 | Not stated ¹ |
-| South America | Brazil – Rio de Janeiro | 15 cm | 20 | CC BY 4.0 |
-| South America | Brazil – São Paulo | 10 cm | 20 | Not stated ¹ |
-| South America | Uruguay | 32 cm | 20 | Fees NONE, access constraints NONE |
-| Asia | Hong Kong | 25 cm | 20 | LandsD Map API terms / CSDI terms of use ¹ |
-| Asia | Japan (GSI) | 50 cm | 18 | GSI terms, attribution |
-| Africa | South Africa – Cape Town | 8 cm | 20 | City open data ¹ |
-| Australia | Australia – ACT (Canberra) | 7.5 cm | 20 | CC BY 4.0 |
-| Australia | Australia – New South Wales | 10 cm | 20 | Portal terms; CC BY variants in catalogues ¹ |
-| Australia | Australia – Queensland | 10 cm | 20 | CC BY-NC |
-| Australia | Australia – Tasmania | 15 cm | 19 | CC BY-NC-ND 3.0 AU ¹ |
+| Europe | Austria (basemap.at) | 15 cm | 20 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Europe | Belgium – Flanders | 15 cm | 20 | [Flemish free open data licence (Vlaamse Open Data Licentie)](https://www.vlaanderen.be/digitaal-vlaanderen/onze-oplossingen/geografische-webdiensten/gebruiksrecht-en-privacyverklaring-geografische-webdiensten) |
+| Europe | Belgium – Wallonia | 25 cm | 20 | [SPW viewing-service conditions](https://geoportail.wallonie.be/files/documents/ConditionsSPW/LicServicesSPW.pdf) ¹ |
+| Europe | Czechia (ČÚZK) | 20 cm | 20 | [ČÚZK open data](https://cuzk.gov.cz/Predpisy/Podminky-poskytovani-prostor-dat-a-sitovych-sluzeb/Podminky-poskytovani-prostorovych-dat-CUZK.aspx) |
+| Europe | Estonia | 25 cm | 18 | [Estonian Land Board open data licence](https://geoportaal.maaamet.ee/opendata-licence) ¹ |
+| Europe | Finland – Espoo | 10 cm | 20 | [CC BY 4.0](https://hri.fi/data/en_GB/dataset/espoon-ja-kauniaisten-ortoilmakuvat) |
+| Europe | Finland – Helsinki | 5 cm | 20 | [CC BY 4.0](https://hri.fi/data/en_GB/dataset/helsingin-ortoilmakuvat) |
+| Europe | Finland – Jyväskylä | 15 cm | 20 | [CC BY 4.0](https://www.avoindata.fi/data/en_GB/dataset/jyvaskylan-kaupungin-wms-palvelu) |
+| Europe | Finland – Turku | 10 cm | 20 | [CC BY 4.0](https://avoindata.suomi.fi/data/en_GB/dataset/turun-ilmakuva-2022) |
+| Europe | Finland – Vantaa | 15 cm | 20 | [CC BY 4.0](https://hri.fi/data/en_GB/dataset/vantaan-ortoilmakuvat) |
+| Europe | France (IGN) | 20 cm | 19 | [Licence Ouverte 2.0](https://github.com/etalab/licence-ouverte/blob/master/LO.md) |
+| Europe | France – Hauts-de-France | 5 cm | 20 | [Licence Ouverte 2.0](https://www.data.gouv.fr/datasets/pcrs-raster-regional-orthophoto-5-cm) |
+| Europe | France – Lyon Métropole | 5 cm | 20 | [Licence Ouverte 2.0](https://www.data.gouv.fr/datasets/orthophotographie-2023-de-la-metropole-de-lyon) |
+| Europe | France – PCRS 5 cm (4 departments) | 5 cm | 20 | [Licence Ouverte (per producer)](https://cartes.gouv.fr/cgu) ¹ |
+| Europe | France – Rennes Métropole | 5 cm | 20 | [Licence Ouverte](https://data.rennesmetropole.fr) |
+| Europe | Germany – Bavaria | 20 cm | 20 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Europe | Germany – Berlin | 20 cm | 20 | [dl-de/zero-2-0](https://www.govdata.de/dl-de/zero-2-0) |
+| Europe | Germany – Brandenburg | 20 cm | 20 | [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0) |
+| Europe | Germany – Bremen | 10 cm | 20 | [CC BY 4.0](https://www.geo.bremen.de/sixcms/media.php/13/20240609_AGNB_LA_GeoInformation_HB_WWW.pdf) |
+| Europe | Germany – Hamburg | 20 cm | 20 | [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0) |
+| Europe | Germany – Hesse | 20 cm | 20 | [Free use (Hessian law, HVGG)](https://hvbg.hessen.de/open-data) |
+| Europe | Germany – Lower Saxony | 20 cm | 20 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Europe | Germany – NRW | 10 cm | 20 | [dl-de/zero-2-0](https://www.govdata.de/dl-de/zero-2-0) |
+| Europe | Germany – Rhineland-Palatinate | 20 cm | 20 | [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0) |
+| Europe | Germany – Saarland | 20 cm | 20 | [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0) |
+| Europe | Germany – Saxony | 20 cm | 20 | [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0) |
+| Europe | Germany – Thuringia | 20 cm | 20 (from 9) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Europe | Italy – AGEA 2022 (6 regions) | 20 cm | 18 | [CC BY 4.0](https://geoportale.agea.gov.it/legal-notes) ¹ |
+| Europe | Italy – AGEA 2023 (7 regions) | 20 cm | 18 | [CC BY 4.0](https://geoportale.agea.gov.it/legal-notes) ¹ |
+| Europe | Italy – AGEA 2024 (7 regions) | 20 cm | 18 | [CC BY 4.0](https://geoportale.agea.gov.it/legal-notes) ¹ |
+| Europe | Italy – Aosta Valley | 20 cm | 20 | [CC BY 4.0](https://sct-outil.regione.vda.it/SCTProfessional/static/pdf/CC_BY_Ortofoto_2024.pdf) |
+| Europe | Italy – Apulia | 20 cm | 20 | [not stated](https://pugliacon.regione.puglia.it/web/sit-puglia-sit) ¹ |
+| Europe | Italy – Emilia-Romagna | 20 cm | 20 | [not stated](https://geoportale.regione.emilia-romagna.it/) ¹ |
+| Europe | Italy – Sicily | 20 cm | 20 | [not stated for this service](https://www.sitr.regione.sicilia.it/) ¹ |
+| Europe | Italy – South Tyrol | 20 cm | 20 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Europe | Moldova | 20 cm | 20 | [not stated](https://geodata.gov.md) ¹ |
+| Europe | Netherlands | 8 cm | 20 | [CC BY 4.0](https://data.overheid.nl/dataset/77581-luchtfoto-beeldmateriaal-2026-5cm---8cm-rgb-open-data) ¹ |
+| Europe | Portugal (DGT) | 25 cm | 20 (from 14) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Europe | Slovakia | 20 cm | 20 | [CC BY 4.0](https://www.skgeodesy.sk/geoportal-en/zbgis/orthophotomosaic) |
+| Europe | Spain (IGN PNOA) | 25 cm | 20 | [CC BY 4.0](https://www.ign.es/resources/licencia/Condiciones_licenciaUso_IGN.pdf) |
+| Europe | Spain – Barcelona (ICGC) | 10 cm | 20 | [CC BY 4.0](https://www.icgc.cat/condicions) |
+| Europe | Sweden – Gothenburg | 25 cm | 20 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Europe | Switzerland | 10 cm | 20 | [Swiss OGD (free use with source), geoservices under fair use](https://www.geo.admin.ch/en/general-terms-of-use-fsdi) ¹ |
+| North America | Canada – Coquitlam | 7.5 cm | 20 | [Open Government Licence – Coquitlam](https://coquitlam.ca/894/Open-Government-Licence) ¹ |
+| North America | Canada – Delta | 10 cm | 20 | [Open Government Licence – Delta](https://www.delta.ca/Open-Government-Licence) ¹ |
+| North America | Canada – Maple Ridge | 7.5 cm | 20 | [Not confirmed](https://mapleridge.ca/1993/Open-Government) ¹ |
+| North America | Canada – Ontario | 16 cm | 19 | [Open Government Licence – Ontario](https://www.ontario.ca/page/open-government-licence-ontario) |
+| North America | Canada – Quebec | 20 cm | 20 | [CC BY 4.0](https://www.donneesquebec.ca/licence/) |
+| North America | Canada – Saskatchewan | 40 cm | 20 | [SGIC terms](https://gis.saskatchewan.ca/imagery/rest/services/SGIC_Public_Orthophotos/ImageServer) ¹ |
+| North America | USA – Connecticut | 7.5 cm | 20 | [Not stated](https://cteco.uconn.edu/ctraster/rest/services/images/Ortho_2023_tiled/ImageServer) ¹ |
+| North America | USA – Delaware | 15 cm | 20 | [No use constraints](https://imagery.firstmap.delaware.gov/imagery/rest/services/DE_Imagery/DE_Imagery_2024/ImageServer) |
+| North America | USA – Kansas | 30 cm | 20 | [Not stated](https://services.kgs.ku.edu/arcgis7/rest/services/IMAGERY_STATEWIDE/NG911_Imagery_2024/ImageServer) ¹ |
+| North America | USA – Maine | 7.5 cm | 20 | [Not stated](https://gis.maine.gov/image/rest/services/Regional/orthoRegional/ImageServer) ¹ |
+| North America | USA – Maryland | 15 cm | 20 | [MD iMAP terms (free distribution)](https://data.imap.maryland.gov/datasets/maryland::maryland-six-inch-imagery-image-service/about) |
+| North America | USA – Massachusetts | 15 cm | 20 | [MassGIS, public use](https://www.mass.gov/info-details/massgis-data-2023-aerial-imagery) |
+| North America | USA – Minnesota | 15 cm | 20 | [Not stated](https://gisdata.mn.gov/) ¹ |
+| North America | USA – Missouri | 15 cm | 20 | [Not stated](https://stateimagery.msdis.missouri.edu/arcgis/rest/services/Missouri_6inch_Statewide_2023_2024_Dynamic/ImageServer) ¹ |
+| North America | USA – New Hampshire | 15 cm | 20 | [Not stated](https://granit.unh.edu/) ¹ |
+| North America | USA – New Jersey | 30 cm | 20 | [Not stated (acknowledgement appreciated)](https://maps.nj.gov/arcgis/rest/services/Basemap/Orthos_Natural_2020_NJ_WM/MapServer) ¹ |
+| North America | USA – New York | 15 cm | 20 | [Public download, "as is" disclaimer only](https://gis.ny.gov/orthoimagery) ¹ |
+| North America | USA – North Carolina | 15 cm | 20 | [NC OneMap, free use](https://www.nconemap.gov/pages/terms) |
+| North America | USA – Ohio | 15 cm | 20 | [Public domain (secondary source)](https://maps.ohio.gov/image/rest/services/osip_most_current_cache/MapServer) ¹ |
+| North America | USA – Oregon | 30 cm | 20 | [No use constraints](https://imagery.oregonexplorer.info/arcgis/rest/services/OSIP_2024/OSIP_2024_WM/ImageServer) |
+| North America | USA – Pennsylvania | 30 cm | 20 | [Not stated](https://apps.pasda.psu.edu/arcgis/rest/services/PEMAImagery2021_2023/MapServer) ¹ |
+| North America | USA – Philadelphia | 2.5 cm | 20 | [City of Philadelphia License](https://opendataphilly.org/datasets/aerial-photography/) ¹ |
+| North America | USA – Rhode Island | 7.5 cm | 20 | [Not stated](https://maps.edc.uri.edu/rigis/rest/services/IMG/RI_202603_RGB_3in_web/ImageServer) ¹ |
+| North America | USA – San Francisco | 8 cm | 20 (from 10) | [PDDL (DataSF general terms)](https://www.sf.gov/reports--april-2017--datasf-terms-use) ¹ |
+| North America | USA – Vermont | 15 cm | 19 | [Unrestricted public use](https://vcgi.vermont.gov/resources/frequently-asked-questions/imagery-program-faqs) |
+| North America | USA – Virginia | 15 cm | 19 | [VGIN data usage terms](https://vgin.vdem.virginia.gov/pages/cl-vgin-data-usage) ¹ |
+| North America | USA – Washington DC | 8 cm | 20 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| North America | USA – whole country (NAIP) | 60 cm | 18 | [Public domain (USDA / USGS)](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits) |
+| North America | USA – Wisconsin | 7.5 cm | 20 | [Not stated](https://dnrmaps.wi.gov/arcgis_image/rest/services/DW_Imagery/EN_Image_Basemap_Latest_Leaf_Off/ImageServer) ¹ |
+| South America | Brazil – Rio de Janeiro | 15 cm | 20 | [CC BY 4.0](https://pgeo3.rio.rj.gov.br/arcgis/rest/services/Imagens/Mosaico_2024/ImageServer/info/iteminfo) |
+| South America | Brazil – São Paulo | 10 cm | 20 | [Not stated](https://geosampa.prefeitura.sp.gov.br) ¹ |
+| South America | Uruguay | 32 cm | 20 | [Fees NONE, access constraints NONE](https://www.gub.uy/infraestructura-datos-espaciales/geoservicios-ide-uruguay) |
+| Asia | Hong Kong | 25 cm | 20 | [LandsD Map API terms / CSDI terms of use](https://portal.csdi.gov.hk/csdi-webpage/doc/TNC?lang=en) ¹ |
+| Asia | Japan (GSI) | 50 cm | 18 | [GSI terms, attribution](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html) |
+| Africa | South Africa – Cape Town | 8 cm | 20 | [City open data](https://resource.capetown.gov.za/documentcentre/Documents/Bylaws%20and%20policies/Open_Data_Policy.pdf) ¹ |
+| Australia | Australia – ACT (Canberra) | 7.5 cm | 20 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Australia | Australia – New South Wales | 10 cm | 20 | [Portal terms; CC BY variants in catalogues](https://maps.six.nsw.gov.au/js/sixmaps/app/coreTerms.html) ¹ |
+| Australia | Australia – Queensland | 10 cm | 20 | [CC BY-NC](https://creativecommons.org/licenses/by-nc/4.0/) |
+| Australia | Australia – Tasmania | 15 cm | 19 | [CC BY-NC-ND 3.0 AU](https://listdata.thelist.tas.gov.au/public/LISTWebServicesTermsConditions.pdf) ¹ |
 
-¹ Free to view and download, but no clear open licence was found, or the provider sets conditions for heavy use (for example: use its bulk download service instead, or no commercial re-distribution). Keep areas small and check its terms (links below under **Terms of use and responsibility**).
+¹ Free to view and download, but no clear open licence was found, or the provider sets conditions for heavy use (for example: use its bulk download service instead, or no commercial re-distribution). Keep areas small and check its terms (linked in the table).
 
 - Photo quality differs from place to place: in some areas an official source is sharper or newer than Esri, Google or MapTiler, in others it is the other way round. Compare them on the map before you download.
 - Some sources have photos only from a certain zoom level, or only up to zoom 18 or 19. The panel under the source list says so, and **Go to …** opens the map at a zoom where the photos show.
@@ -341,7 +341,7 @@ So **Mapterhorn is roughly twice as accurate as SRTM** on bare ground and is the
 - Map tiles are downloaded **directly from the map provider to your own device and internet connection**. This website has no server of its own: it does not host, store or share any map tiles.
 - You are responsible for following the terms of use of the provider you choose: [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/), [Esri](https://www.esri.com/en-us/legal/overview), [Google](https://www.google.com/intl/en/help/terms_maps/), [MapTiler](https://www.maptiler.com/terms/cloud/), and the licence of each official source (see **Official Aerial photos**). Most commercial providers restrict bulk downloading and storing of their tiles.
 - Use the tool for personal, non-commercial purposes and keep areas small. Each time you open the site, the first download asks you to confirm this, and every tile ZIP includes a `MAP_TILES_NOTICE.txt` with the sources and links to their terms.
-- Terms of the official sources: [Austria (basemap.at)](https://creativecommons.org/licenses/by/4.0/), [Belgium – Flanders](https://www.vlaanderen.be/digitaal-vlaanderen/onze-oplossingen/geografische-webdiensten/gebruiksrecht-en-privacyverklaring-geografische-webdiensten), [Belgium – Wallonia](https://geoportail.wallonie.be/files/documents/ConditionsSPW/LicServicesSPW.pdf), [Czechia (ČÚZK)](https://cuzk.gov.cz/Predpisy/Podminky-poskytovani-prostor-dat-a-sitovych-sluzeb/Podminky-poskytovani-prostorovych-dat-CUZK.aspx), [Estonia](https://geoportaal.maaamet.ee/opendata-licence), [Finland – Espoo](https://hri.fi/data/en_GB/dataset/espoon-ja-kauniaisten-ortoilmakuvat), [Finland – Helsinki](https://hri.fi/data/en_GB/dataset/helsingin-ortoilmakuvat), [Finland – Jyväskylä](https://www.avoindata.fi/data/en_GB/dataset/jyvaskylan-kaupungin-wms-palvelu), [Finland – Turku](https://avoindata.suomi.fi/data/en_GB/dataset/turun-ilmakuva-2022), [Finland – Vantaa](https://hri.fi/data/en_GB/dataset/vantaan-ortoilmakuvat), [France (IGN)](https://github.com/etalab/licence-ouverte/blob/master/LO.md), [France – Hauts-de-France](https://www.data.gouv.fr/datasets/pcrs-raster-regional-orthophoto-5-cm), [France – Lyon Métropole](https://www.data.gouv.fr/datasets/orthophotographie-2023-de-la-metropole-de-lyon), [France – PCRS 5 cm (4 departments)](https://cartes.gouv.fr/cgu), [France – Rennes Métropole](https://data.rennesmetropole.fr), [Germany – Bavaria](https://creativecommons.org/licenses/by/4.0/), [Germany – Berlin](https://www.govdata.de/dl-de/zero-2-0), [Germany – Brandenburg](https://www.govdata.de/dl-de/by-2-0), [Germany – Bremen](https://www.geo.bremen.de/sixcms/media.php/13/20240609_AGNB_LA_GeoInformation_HB_WWW.pdf), [Germany – Hamburg](https://www.govdata.de/dl-de/by-2-0), [Germany – Hesse](https://hvbg.hessen.de/open-data), [Germany – Lower Saxony](https://creativecommons.org/licenses/by/4.0/), [Germany – NRW](https://www.govdata.de/dl-de/zero-2-0), [Germany – Rhineland-Palatinate](https://www.govdata.de/dl-de/by-2-0), [Germany – Saarland](https://www.govdata.de/dl-de/by-2-0), [Germany – Saxony](https://www.govdata.de/dl-de/by-2-0), [Germany – Thuringia](https://creativecommons.org/licenses/by/4.0/), [Italy – AGEA 2022 (6 regions)](https://geoportale.agea.gov.it/legal-notes), [Italy – AGEA 2023 (7 regions)](https://geoportale.agea.gov.it/legal-notes), [Italy – AGEA 2024 (7 regions)](https://geoportale.agea.gov.it/legal-notes), [Italy – Aosta Valley](https://sct-outil.regione.vda.it/SCTProfessional/static/pdf/CC_BY_Ortofoto_2024.pdf), [Italy – Apulia](https://pugliacon.regione.puglia.it/web/sit-puglia-sit), [Italy – Emilia-Romagna](https://geoportale.regione.emilia-romagna.it/), [Italy – Sicily](https://www.sitr.regione.sicilia.it/), [Italy – South Tyrol](https://creativecommons.org/licenses/by/4.0/), [Moldova](https://geodata.gov.md), [Netherlands](https://data.overheid.nl/dataset/77581-luchtfoto-beeldmateriaal-2026-5cm---8cm-rgb-open-data), [Portugal (DGT)](https://creativecommons.org/licenses/by/4.0/), [Slovakia](https://www.skgeodesy.sk/geoportal-en/zbgis/orthophotomosaic), [Spain (IGN PNOA)](https://www.ign.es/resources/licencia/Condiciones_licenciaUso_IGN.pdf), [Spain – Barcelona (ICGC)](https://www.icgc.cat/condicions), [Sweden – Gothenburg](https://creativecommons.org/publicdomain/zero/1.0/), [Switzerland](https://www.geo.admin.ch/en/general-terms-of-use-fsdi), [Canada – Coquitlam](https://coquitlam.ca/894/Open-Government-Licence), [Canada – Delta](https://www.delta.ca/Open-Government-Licence), [Canada – Maple Ridge](https://mapleridge.ca/1993/Open-Government), [Canada – Ontario](https://www.ontario.ca/page/open-government-licence-ontario), [Canada – Quebec](https://www.donneesquebec.ca/licence/), [Canada – Saskatchewan](https://gis.saskatchewan.ca/imagery/rest/services/SGIC_Public_Orthophotos/ImageServer), [USA – Connecticut](https://cteco.uconn.edu/ctraster/rest/services/images/Ortho_2023_tiled/ImageServer), [USA – Delaware](https://imagery.firstmap.delaware.gov/imagery/rest/services/DE_Imagery/DE_Imagery_2024/ImageServer), [USA – Kansas](https://services.kgs.ku.edu/arcgis7/rest/services/IMAGERY_STATEWIDE/NG911_Imagery_2024/ImageServer), [USA – Maine](https://gis.maine.gov/image/rest/services/Regional/orthoRegional/ImageServer), [USA – Maryland](https://data.imap.maryland.gov/datasets/maryland::maryland-six-inch-imagery-image-service/about), [USA – Massachusetts](https://www.mass.gov/info-details/massgis-data-2023-aerial-imagery), [USA – Minnesota](https://gisdata.mn.gov/), [USA – Missouri](https://stateimagery.msdis.missouri.edu/arcgis/rest/services/Missouri_6inch_Statewide_2023_2024_Dynamic/ImageServer), [USA – New Hampshire](https://granit.unh.edu/), [USA – New Jersey](https://maps.nj.gov/arcgis/rest/services/Basemap/Orthos_Natural_2020_NJ_WM/MapServer), [USA – New York](https://gis.ny.gov/orthoimagery), [USA – North Carolina](https://www.nconemap.gov/pages/terms), [USA – Ohio](https://maps.ohio.gov/image/rest/services/osip_most_current_cache/MapServer), [USA – Oregon](https://imagery.oregonexplorer.info/arcgis/rest/services/OSIP_2024/OSIP_2024_WM/ImageServer), [USA – Pennsylvania](https://apps.pasda.psu.edu/arcgis/rest/services/PEMAImagery2021_2023/MapServer), [USA – Philadelphia](https://opendataphilly.org/datasets/aerial-photography/), [USA – Rhode Island](https://maps.edc.uri.edu/rigis/rest/services/IMG/RI_202603_RGB_3in_web/ImageServer), [USA – San Francisco](https://www.sf.gov/reports--april-2017--datasf-terms-use), [USA – Vermont](https://vcgi.vermont.gov/resources/frequently-asked-questions/imagery-program-faqs), [USA – Virginia](https://vgin.vdem.virginia.gov/pages/cl-vgin-data-usage), [USA – Washington DC](https://creativecommons.org/licenses/by/4.0/), [USA – whole country (NAIP)](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits), [USA – Wisconsin](https://dnrmaps.wi.gov/arcgis_image/rest/services/DW_Imagery/EN_Image_Basemap_Latest_Leaf_Off/ImageServer), [Brazil – Rio de Janeiro](https://pgeo3.rio.rj.gov.br/arcgis/rest/services/Imagens/Mosaico_2024/ImageServer/info/iteminfo), [Brazil – São Paulo](https://geosampa.prefeitura.sp.gov.br), [Uruguay](https://www.gub.uy/infraestructura-datos-espaciales/geoservicios-ide-uruguay), [Hong Kong](https://portal.csdi.gov.hk/csdi-webpage/doc/TNC?lang=en), [Japan (GSI)](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html), [South Africa – Cape Town](https://resource.capetown.gov.za/documentcentre/Documents/Bylaws%20and%20policies/Open_Data_Policy.pdf), [Australia – ACT (Canberra)](https://creativecommons.org/licenses/by/4.0/), [Australia – New South Wales](https://maps.six.nsw.gov.au/js/sixmaps/app/coreTerms.html), [Australia – Queensland](https://creativecommons.org/licenses/by-nc/4.0/), [Australia – Tasmania](https://listdata.thelist.tas.gov.au/public/LISTWebServicesTermsConditions.pdf).
+- The terms of each official source are linked in the **Licence / credit** column of the table under **Official Aerial photos**.
 
 ---
 
