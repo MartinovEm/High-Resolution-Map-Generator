@@ -14,7 +14,16 @@ origin="https://martinovem.github.io"
 hdr=$(mktemp); body=$(mktemp)
 for i in $(seq 1 "$tries"); do
   : > "$hdr"; : > "$body"
-  code=$(curl -sS -m 45 -D "$hdr" -o "$body" -w '%{http_code}' -H "Origin: $origin" "$url") || code=000
+  code=$(curl -sS -m 45 -D "$hdr" -o "$body" -w '%{http_code}' -H "Origin: $origin" "$url"); rc=$?
+  insecure=""
+  if [ "$rc" -eq 60 ]; then
+    # the server sends an incomplete certificate chain: browsers complete it, curl here cannot,
+    # so the tile is checked without certificate verification and only a warning is shown
+    insecure=1
+    : > "$hdr"; : > "$body"
+    code=$(curl -sS -k -m 45 -D "$hdr" -o "$body" -w '%{http_code}' -H "Origin: $origin" "$url"); rc=$?
+  fi
+  [ "$rc" -eq 0 ] || code=000
   acao=$(grep -i '^access-control-allow-origin:' "$hdr" | tail -n 1 | cut -d: -f2- | tr -d ' \r')
   acaos=$(grep -ci '^access-control-allow-origin:' "$hdr")
   moved=$(grep -i '^location:' "$hdr" | tail -n 1 | cut -d: -f2- | tr -d ' \r')
@@ -33,6 +42,7 @@ for i in $(seq 1 "$tries"); do
   elif [ "$size" -lt 3000 ]; then problem="picture of only $size bytes (blank tile?)"
   else
     echo "$name ok: HTTP 200, $kind, $size bytes, Access-Control-Allow-Origin: $acao"
+    [ -n "$insecure" ] && echo "::warning title=$name::incomplete certificate chain on the server (browsers complete it); checked without certificate verification"
     exit 0
   fi
   echo "try $i of $tries: $problem"

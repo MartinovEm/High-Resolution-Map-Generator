@@ -10,7 +10,8 @@
 # checked even after one fails, and a 10-minute limit, so one hanging server cannot use up the run.
 #
 # Limits: it runs from GitHub's servers in the USA, so a government server that blocks cloud
-# addresses shows red here although it works for users at home. GitHub turns scheduled
+# addresses shows red here although it works for users at home. Bremen, Hamburg, NRW and Slovakia do exactly
+# that, so their steps never fail the run (continue-on-error). GitHub turns scheduled
 # workflows off after 60 days without a commit (it e-mails first); turn it back on in the
 # Actions tab. When a source is added to or changed in OFFICIAL_SOURCES in index.html, add or
 # change its step here.
@@ -108,10 +109,20 @@ jobs:
       - name: Germany – Bremen
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        # this server does not accept connections from GitHub's servers (it works for users):
+        # shown on the run page, but it never fails the run or sends an e-mail
+        continue-on-error: true
+        env:
+          TRIES: 1
         run: bash .github/scripts/check-tile.sh "Germany – Bremen" "https://geodienste.bremen.de/wms_dop_lb?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=dop10_2025_HB,dop10_2025_BHV&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=980228.4507291019,6996739.821111892,980839.9469553833,6997351.317338174&WIDTH=256&HEIGHT=256"
       - name: Germany – Hamburg
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        # this server does not accept connections from GitHub's servers (it works for users):
+        # shown on the run page, but it never fails the run or sends an e-mail
+        continue-on-error: true
+        env:
+          TRIES: 1
         run: bash .github/scripts/check-tile.sh "Germany – Hamburg" "https://geodienste.hamburg.de/wms_dop_zeitreihe_unbelaubt?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=dop_zeitreihe_unbelaubt&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=1112311.6356058866,7085406.773922698,1112923.131832168,7086018.2701489795&WIDTH=256&HEIGHT=256&TIME=2026"
       - name: Germany – Hesse
         if: ${{ !cancelled() }}
@@ -124,6 +135,11 @@ jobs:
       - name: Germany – NRW
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        # this server does not accept connections from GitHub's servers (it works for users):
+        # shown on the run page, but it never fails the run or sends an e-mail
+        continue-on-error: true
+        env:
+          TRIES: 1
         run: bash .github/scripts/check-tile.sh "Germany – NRW" "https://www.wms.nrw.de/geobasis/wms_nw_dop?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=nw_dop_rgb&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=774765.7186985463,6609662.70987576,775377.2149248277,6610274.2061020415&WIDTH=256&HEIGHT=256"
       - name: Germany – Rhineland-Palatinate
         if: ${{ !cancelled() }}
@@ -188,6 +204,11 @@ jobs:
       - name: Slovakia
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        # this server does not accept connections from GitHub's servers (it works for users):
+        # shown on the run page, but it never fails the run or sends an e-mail
+        continue-on-error: true
+        env:
+          TRIES: 1
         run: bash .github/scripts/check-tile.sh "Slovakia" "https://zbgisws.skgeodesy.sk/zbgis_ortofoto_wms/service.svc/get?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=1&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=1904199.24864031,6130249.668471134,1904810.7448665914,6130861.164697416&WIDTH=256&HEIGHT=256"
       - name: Spain (IGN PNOA)
         if: ${{ !cancelled() }}
