@@ -2938,10 +2938,16 @@
             return (target === 'omnideck' && getOmnideckSubTarget() === 'edgetx') ? 'IMAGES' : 'bitmaps';
         }
 
+        /* The map type's folder: official photos are filed as satellite maps, and Google's street map is "Map", the
+           folder the b14ckyy widget reads for it (OmniDeck reads both "Map" and "Street"; Yaapu's names are separate). */
+        function getEthosmapsType(provider, mapType) {
+            if (provider === 'OFFICIAL') return 'Satellite';
+            return provider === 'GOOGLE' && mapType === 'Street' ? 'Map' : mapType;
+        }
         /* Build the output folder structure for the selected target widget format. */
         function getTilePath(target, isZipMode, provider, mapType, z, x, y, exportCfg) {
             if (target === 'export') return getExportTilePath(exportCfg, z, x, y);
-            const type = provider === 'OFFICIAL' ? 'Satellite' : mapType;   // official photos are filed as satellite maps
+            const type = getEthosmapsType(provider, mapType);
             const displayZoom = z.toString();
             if (target === 'b14ckyy' || target === 'omnideck') {
                 // The OmniDeck EdgeTX ZIP keeps IMAGES/ (like the Yaapu EdgeTX ZIP), so it is extracted at the card root.
@@ -3036,6 +3042,15 @@
             return photo <= size * size / 100;
         }
 
+        /* Where Esri has no picture it answers with the same grey tile everywhere ("Map data not yet available": RGB 204 but
+           for the faint text). Real photos are never this even (grey concrete reaches about 2 %), so such a tile is not written. */
+        function isEsriPlaceholder(ctx, size) {
+            const data = ctx.getImageData(0, 0, size, size).data;
+            let grey = 0;
+            for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - 204) <= 4 && Math.abs(data[i + 1] - 204) <= 4 && Math.abs(data[i + 2] - 204) <= 4) grey++;
+            return grey >= size * size * 0.9;
+        }
+
         /* Official sources are loaded with fetch, so the answer can be read. For a tile server (`noPhotoOn404`) 404 or 204
            means "no photo here" (over the sea, past a border) and gives null; a WMS or exportImage service draws that as a
            white picture instead, so from them a 404 is a real error (the address is gone). A refusal, a lost connection or
@@ -3071,6 +3086,7 @@
             if (official) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size); }   // see-through parts become white (JPEG would make them black)
             ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, 0, 0, size, size);
             if (official && isBlankTile(ctx, size)) return BLANK_TILE;
+            if (provider === 'ESRI' && isEsriPlaceholder(ctx, size)) return BLANK_TILE;   // checked before Hybrid's labels are drawn on
             if (provider === 'ESRI' && mapType === 'Hybrid') {
                 const labelUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/${z}/${y}/${x}`;
                 try {
@@ -3139,7 +3155,7 @@
         }
         function getExamplePath(target, provider, mapType) {
             if (target === 'export') return getExportTilePath(getExportConfig(provider, mapType), '[Zoom]', '[X]', '[Y]').join('/');
-            const type = provider === 'OFFICIAL' ? 'Satellite' : mapType;
+            const type = getEthosmapsType(provider, mapType);
             if (target === 'b14ckyy' || target === 'omnideck') {
                 const root = getEthosmapsRoot(target);
                 return provider === 'ESRI'
@@ -3432,7 +3448,7 @@
         function getJobStateText(job) {
             if (job.state === 'waiting') return job.skipped ? 'Skipped' : 'Waiting';
             if (job.state === 'running') return job.skipped ? 'Skipping…' : 'Downloading';
-            if (job.state === 'done' && job.blank.length && job.blank.length >= job.tiles.length) return 'No photos';   // an official area with nothing in it
+            if (job.state === 'done' && job.blank.length && job.blank.length >= job.tiles.length) return 'No photos';   // an official or Esri area with nothing in it
             if (job.state === 'done') return job.failed ? `${job.failed} failed tile(s)` : 'Done';
             if (job.state === 'error') return `Failed: ${job.note}`;
             return job.state === 'skipped' ? 'Skipped' : 'Not run';

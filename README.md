@@ -14,6 +14,7 @@ This is a web-based tool for generating and exporting 100x100 map tiles from hig
 - **Providers:**
   - OSM (OpenStreetMap, standard map, non high-res)
   - ESRI (High-Res Satellite and Street)
+    - Where Esri has no picture (often at zoom 19–20) it sends a grey "Map data not yet available" tile. Such tiles are not written. Grey tiles saved by earlier versions stay on the card: delete that zoom folder and download again.
   - Google (High-Res Satellite, Street, Hybrid)
   - MapTiler (High-Res Satellite, Street, Hybrid, Outdoor, Topo, Winter — needs a free API key, entered once)
   - Official Aerial (free government aerial photos for 82 countries, regions and cities — see **Official Aerial photos** below)
@@ -45,6 +46,7 @@ This is a web-based tool for generating and exporting 100x100 map tiles from hig
 	- **[b14ckyy ETHOS Mapping Widget](https://github.com/b14ckyy/ETHOSMappingWidget-Revisited):**
 	 - Output format: JPEG 70% quality
 	 - Output path: `/bitmaps/ethosmaps/maps/{Provider}/{MapType}/{Zoom}/{X or Y}/{Y or X}.jpg`
+	 - Google's street map goes into `GOOGLE/Map`, the folder the widget reads. Versions before 30 December 2026 wrote `GOOGLE/Street`, which this widget does not show: rename such a folder to `Map`.
 	- **[OmniDeck](https://github.com/erwinquilloy/OmniDeck)** (ETHOS and EdgeTX telemetry widget; same tile layout as b14ckyy):
 	 - Output format: JPEG 70% quality
 	 - Output path, **OmniDeck - ETHOS:** `/bitmaps/ethosmaps/maps/{Provider}/{MapType}/{Zoom}/{X or Y}/{Y or X}.jpg`
