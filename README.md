@@ -32,6 +32,7 @@ This is a web-based tool for generating and exporting 100x100 map tiles from hig
 
 - **Web-based, No Installation:** Download and open the HTML file in your browser.
 - **Area Selection:** Draw one or more rectangles on the map to select your areas of interest. Each area has its own provider, map type and zoom range, and the areas are downloaded one after another. The ⧉ button copies an area, for a second map type of the same place. Each area can be skipped. Without a linked SD card, the completed areas are saved as a single ZIP when the queue ends; Cancel stops the queue and saves no ZIP (tiles already written to a linked SD card stay there). Terrain has its own single area.
+- **Area List File:** "Save areas" stores every area with its provider, map type and zoom range, plus the project name, in a text file; "Load areas" brings them back. Output target, SD card and MapTiler key are not stored.
 - **Editing Tools:** Edit or clear your areas easily.
 - **Measurement Tool:** Click "📏 Measure", then click the map to add numbered points. Every segment shows its length; once there are two or more segments, the last one also shows the total (Σ). Drag a point to move it. Right-click a point to remove it, right-click the map to clear all points, and right-click again (or press Esc) to turn the ruler off. Distances follow the area unit selected at the top left (km² or ha → km/m, mi² or acre → mi/ft).
 - **Full Screen Mode:** Expand the map for easier area selection.
