@@ -2333,11 +2333,14 @@
             const data = JSON.parse(text);
             if (!data || data.type !== 'map-areas' || !Array.isArray(data.areas) || !data.areas.length) throw new Error('this is not an area list');
             data.areas.forEach((a, i) => {
+                /* Official Aerial takes a source in place of a map type, and each source has its own zoom limit. */
+                const source = a.provider === 'OFFICIAL' && Object.prototype.hasOwnProperty.call(OFFICIAL_SOURCES, a.mapType) ? OFFICIAL_SOURCES[a.mapType] : null;
                 const types = a.provider === 'OSM' ? ['Street'] : ['Satellite', 'Street', 'Hybrid'].concat(a.provider === 'MAPTILER' ? ['Outdoor', 'Topo', 'Winter'] : []);
-                const maxAllowed = Object.prototype.hasOwnProperty.call(PROVIDER_MAX_ZOOM, a.provider) ? PROVIDER_MAX_ZOOM[a.provider] : 0;
+                const typeOk = a.provider === 'OFFICIAL' ? !!source : types.includes(a.mapType);
+                const maxAllowed = source ? source.maxZoom : (Object.prototype.hasOwnProperty.call(PROVIDER_MAX_ZOOM, a.provider) ? PROVIDER_MAX_ZOOM[a.provider] : 0);
                 const min = Number(a.minZoom), max = Number(a.maxZoom);
                 const ok = [a.south, a.west, a.north, a.east].every(Number.isFinite) && a.south < a.north && a.west < a.east
-                    && a.south >= -90 && a.north <= 90 && a.west >= -540 && a.east <= 540 && types.includes(a.mapType)
+                    && a.south >= -90 && a.north <= 90 && a.west >= -540 && a.east <= 540 && typeOk
                     && Number.isInteger(min) && Number.isInteger(max) && min >= 1 && min <= max && max <= maxAllowed;
                 if (!ok) throw new Error(`area ${i + 1} has missing or wrong values`);
             });
