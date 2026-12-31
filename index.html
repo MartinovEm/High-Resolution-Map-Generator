@@ -226,6 +226,7 @@
         .area-row .area-name { flex: 1; cursor: pointer; text-align: left; }
         #controls .area-row button, #controls #removeAllAreasBtn, .area-row button { margin: 0; padding: 3px 9px; font-size: 12px; font-weight: bold; background: #444; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
         #editingArea { font-size: 14px; font-weight: bold; color: #87b025; border: 1px solid #87b025; border-radius: 4px; padding: 6px; text-align: center; }
+        #controls #areaFileDiv button { flex: 1; margin: 0; padding: 7px 4px; font-size: 12px; font-weight: bold; background: #444; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
         #areaList { max-height: 180px; overflow-y: auto; }
         #queueList { max-height: 200px; overflow-y: auto; margin-bottom: 10px; }
         #queueList .area-row span.area-state { color: #ffeb3b; text-align: right; }
@@ -307,6 +308,14 @@
             <div id="hintExport" style="font-size:10px; color:#666; margin-top:-8px; line-height:1.45; font-style:italic;">Hint: Full-resolution 256x256 tiles for other map software, always as a ZIP download (never written to the SD card). Please respect the map providers' terms of use; most restrict bulk tile downloads.</div>
         </div>
         <hr id="tileSettingsHr" style="width: 100%; box-sizing: border-box; border-color: #333; margin: 5px 0;">
+        <div id="areaFileDiv">
+            <div class="label">Area List File</div>
+            <div style="display:flex; gap:8px;">
+                <button type="button" id="saveAreasBtn" onclick="saveAreasFile()">💾 Save areas</button>
+                <button type="button" id="loadAreasBtn" onclick="document.getElementById('areaFileInput').click()">📂 Load areas</button>
+            </div>
+            <input type="file" id="areaFileInput" accept=".txt,.json,text/plain" style="display:none;" onchange="loadAreasFile(this)">
+        </div>
         <div id="areasDiv" style="display:none;">
             <div class="label" id="areasTitle">Areas</div>
             <div id="areaList"></div>
@@ -2306,6 +2315,62 @@
             return hits[0] || null;
         }
 
+        /* Save the areas and their settings to a text file (JSON inside), and bring them back later. Output target, SD card and MapTiler key are left out, so one file serves several radios. */
+        function saveAreasFile() {
+            const status = document.getElementById('status');
+            if (!getAreas().length) { status.innerText = 'Draw at least one area to save.'; return; }
+            storeActiveCfg();
+            const projectName = document.getElementById('projectName').value.trim();
+            const areas = getAreas().map(layer => {
+                const b = layer.getBounds();
+                return Object.assign({ south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() }, layer.cfg);
+            });
+            const data = { type: 'map-areas', version: 1, projectName, areas };
+            const safeName = projectName.replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'MapTiles';
+            saveAs(new Blob([JSON.stringify(data, null, 2)], { type: 'text/plain' }), `${safeName}_areas.txt`);
+        }
+        function parseAreasFile(text) {
+            const data = JSON.parse(text);
+            if (!data || data.type !== 'map-areas' || !Array.isArray(data.areas) || !data.areas.length) throw new Error('this is not an area list');
+            data.areas.forEach((a, i) => {
+                /* Official Aerial takes a source in place of a map type, and each source has its own zoom limit. */
+                const source = a.provider === 'OFFICIAL' && Object.prototype.hasOwnProperty.call(OFFICIAL_SOURCES, a.mapType) ? OFFICIAL_SOURCES[a.mapType] : null;
+                const types = a.provider === 'OSM' ? ['Street'] : ['Satellite', 'Street', 'Hybrid'].concat(a.provider === 'MAPTILER' ? ['Outdoor', 'Topo', 'Winter'] : []);
+                const typeOk = a.provider === 'OFFICIAL' ? !!source : types.includes(a.mapType);
+                const maxAllowed = source ? source.maxZoom : (Object.prototype.hasOwnProperty.call(PROVIDER_MAX_ZOOM, a.provider) ? PROVIDER_MAX_ZOOM[a.provider] : 0);
+                const min = Number(a.minZoom), max = Number(a.maxZoom);
+                const ok = [a.south, a.west, a.north, a.east].every(Number.isFinite) && a.south < a.north && a.west < a.east
+                    && a.south >= -90 && a.north <= 90 && a.west >= -540 && a.east <= 540 && typeOk
+                    && Number.isInteger(min) && Number.isInteger(max) && min >= 1 && min <= max && max <= maxAllowed;
+                if (!ok) throw new Error(`area ${i + 1} has missing or wrong values`);
+            });
+            return data;
+        }
+        async function loadAreasFile(input) {
+            const file = input.files[0];
+            input.value = ''; /* so the same file can be picked again */
+            if (!file || isTerrainMode()) return;
+            let data;
+            try { data = parseAreasFile(await file.text()); }
+            catch (e) { alert(`Could not load ${file.name}: ${e.message}.`); return; }
+            if (getAreas().length && !confirm(`Replace the ${getAreas().length} area(s) on the map with the ${data.areas.length} from ${file.name}?`)) return;
+            drawnItems.clearLayers();
+            removeSideLabels();
+            activeArea = null;
+            /* The name is shown inside dialog HTML, and the file may come from someone else: drop markup characters. */
+            const name = typeof data.projectName === 'string' ? data.projectName.replace(/[<>&"'`]/g, '').trim().slice(0, 100) : '';
+            if (name) document.getElementById('projectName').value = name;
+            data.areas.forEach(a => {
+                const rectangle = L.rectangle([[a.south, a.west], [a.north, a.east]], { color: '#ff0000', weight: 2 });
+                addArea(rectangle, { provider: a.provider, mapType: a.mapType, minZoom: String(a.minZoom), maxZoom: String(a.maxZoom) });
+            });
+            activeArea = getAreas()[0];
+            applyAreaCfg(activeArea.cfg);
+            map.fitBounds(drawnItems.getBounds(), { padding: [30, 30] });
+            triggerUpdate();
+            saveSettings();
+        }
+
         function updateSideLabels(layer) {
             const latlngs = layer.getLatLngs()[0], bounds = layer.getBounds(), maxZ = parseInt(document.getElementById('maxZoom').value), area = L.GeometryUtil.geodesicArea(latlngs), tiles = getAreaTileCount(layer);
             const wM = latlngs[0].distanceTo(latlngs[1]), hM = latlngs[1].distanceTo(latlngs[2]), wS = formatDistance(wM), hS = formatDistance(hM);
@@ -4076,6 +4141,7 @@
         function updateTerrainMode() {
             const isTerrain = isTerrainMode();
             swapAreaSets(isTerrain);
+            document.getElementById('areaFileDiv').style.display = isTerrain ? 'none' : '';
             const currentCategory = getTargetCategory();
             if (sdHandle && currentCategory !== lastTargetCategory) {
                 resetSDButton();
