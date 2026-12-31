@@ -3,15 +3,17 @@
 # per source, at the same address the app builds (zoom 16, a city in the covered area), with
 # the live site's Origin. Each step runs .github/scripts/check-tile.sh: the tile must be a
 # real picture with the browser permission (Access-Control-Allow-Origin) the app needs. A
-# failing tile is asked again up to 4 times, a minute apart, so a short outage does not alarm;
-# only 5 failures in a row turn the step red, and GitHub then e-mails the repository owner.
+# failing tile is asked again up to 4 times, a minute apart. The last step of each job
+# (watchdog-decide.py) keeps a count of failed days per source in the Actions cache and turns
+# the run red, so that GitHub e-mails the owner, only when a source has failed 3 days in a row
+# (and again every 7 days while it stays down). Days 1 and 2 are warnings on the run page.
 # Two jobs (Europe, rest of the world) run side by side, so even the worst case (every server
 # hanging) fits GitHub's limits. Every step carries `if: ${{ !cancelled() }}`, so all sources are
 # checked even after one fails, and a 10-minute limit, so one hanging server cannot use up the run.
 #
 # Limits: it runs from GitHub's servers in the USA, so a government server that blocks cloud
 # addresses shows red here although it works for users at home. Bremen, Hamburg, NRW and Slovakia do exactly
-# that, so their steps never fail the run (continue-on-error). GitHub turns scheduled
+# that, so they are checked once and never counted (NOCOUNT). GitHub turns scheduled
 # workflows off after 60 days without a commit (it e-mails first); turn it back on in the
 # Actions tab. When a source is added to or changed in OFFICIAL_SOURCES in index.html, add or
 # change its step here.
@@ -31,363 +33,471 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Restore the counts of failed days
+        uses: actions/cache/restore@v6
+        with:
+          path: watchdog-state.json
+          key: watchdog-state-${{ github.job }}-${{ github.run_id }}
+          restore-keys: watchdog-state-${{ github.job }}-
       - name: Austria (basemap.at)
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Austria (basemap.at)" "https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/16/22724/35748.jpeg"
       - name: Belgium – Flanders
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Belgium – Flanders" "https://geo.api.vlaanderen.be/OMWRGBMRVL/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Ortho&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=413982.94519251585,6630453.581569328,414594.44141879724,6631065.07779561&WIDTH=256&HEIGHT=256"
       - name: Belgium – Wallonia
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Belgium – Wallonia" "https://geoservices.wallonie.be/arcgis/services/IMAGERIE/ORTHO_LAST/MapServer/WMSServer?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=0&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=541785.6564853303,6527110.719327771,542397.1527116117,6527722.215554053&WIDTH=256&HEIGHT=256"
       - name: Czechia (ČÚZK)
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Czechia (ČÚZK)" "https://ags.cuzk.gov.cz/arcgis1/services/ORTOFOTO/MapServer/WMSServer?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=0&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=1607012.0826675445,6459234.638210534,1607623.5788938259,6459846.134436816&WIDTH=256&HEIGHT=256"
       - name: Estonia
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Estonia" "https://tiles.maaamet.ee/tm/wmts/1.0.0/foto/default/GMC/16/19234/37272.jpg"
       - name: Finland – Espoo
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Finland – Espoo" "https://kartat.espoo.fi/teklaogcweb/wms.ashx?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Ortokartta_2024&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=2744395.0635509677,8445374.381172555,2745006.559777249,8445985.877398835&WIDTH=256&HEIGHT=256"
       - name: Finland – Helsinki
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Finland – Helsinki" "https://kartta.hel.fi/ws/geoserver/avoindata/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=avoindata:Ortoilmakuva_2025_5cm&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=2776192.867317602,8437424.930230897,2776804.3635438834,8438036.426457178&WIDTH=256&HEIGHT=256"
       - name: Finland – Jyväskylä
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Finland – Jyväskylä" "https://kartta.jkl.fi/TeklaOgcWeb/WMS.ashx?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Ortokuva2022&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=2866082.812580969,8916837.971635522,2866694.3088072506,8917449.467861803&WIDTH=256&HEIGHT=256"
       - name: Finland – Turku
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Finland – Turku" "https://turku.asiointi.fi/TeklaOGCWeb/WMS.ashx?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Ilmakuva%202025&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=2478394.2051185556,8500409.04153788,2479005.701344837,8501020.537764162&WIDTH=256&HEIGHT=256"
       - name: Finland – Vantaa
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Finland – Vantaa" "https://kartta.vantaa.fi/geoserver/ows?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=orto:2023&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=2786588.3031643853,8464942.26041356,2787199.7993906667,8465553.75663984&WIDTH=256&HEIGHT=256"
       - name: France (IGN)
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "France (IGN)" "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX=16&TILEROW=22546&TILECOL=33196"
       - name: France – Hauts-de-France
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "France – Hauts-de-France" "https://www.geo2france.fr/geoserver/geo2france/ows?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=assemblage_pcrs_raster_regional_hauts_de_france&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=254993.926359348,6427436.8344439,255605.42258562942,6428048.330670182&WIDTH=256&HEIGHT=256"
       - name: France – Lyon Métropole
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "France – Lyon Métropole" "https://data.grandlyon.com/geoserver/grandlyon/ows?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ortho_2023&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=538116.679127641,5741949.56478244,538728.1753539224,5742561.061008722&WIDTH=256&HEIGHT=256"
       - name: France – PCRS 5 cm (4 departments)
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "France – PCRS 5 cm (4 departments)" "https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=PCRS.LAMB93&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=-307582.60181954876,6050143.662828271,-306971.10559326736,6050755.159054553&WIDTH=256&HEIGHT=256"
       - name: France – Rennes Métropole
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "France – Rennes Métropole" "https://public.sig.rennesmetropole.fr/geoserver/ows?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=raster:ortho_3857&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=-187117.84524211287,6124746.202434602,-186506.34901583145,6125357.698660884&WIDTH=256&HEIGHT=256"
       - name: Germany – Bavaria
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Germany – Bavaria" "https://geoservices.bayern.de/od/wms/dop/v1/dop20?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=by_dop20c&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=1288422.5487749316,6129638.172244853,1289034.045001213,6130249.668471135&WIDTH=256&HEIGHT=256"
       - name: Germany – Berlin
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Germany – Berlin" "https://gdi.berlin.de/services/wms/truedop_2026?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=truedop_2026&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=1488993.3109952323,6894008.455096616,1489604.8072215137,6894619.951322898&WIDTH=256&HEIGHT=256"
       - name: Germany – Brandenburg
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Germany – Brandenburg" "https://isk.geobasis-bb.de/mapproxy/dop20c/service/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=bebb_dop20c&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=1454138.0260971934,6870771.5984979225,1454749.5223234748,6871383.094724204&WIDTH=256&HEIGHT=256"
       - name: Germany – Bremen
         if: ${{ !cancelled() }}
         timeout-minutes: 10
-        # this server does not accept connections from GitHub's servers (it works for users):
-        # shown on the run page, but it never fails the run or sends an e-mail
         continue-on-error: true
+        # this server does not accept connections from GitHub's servers (it works for users): never counted
         env:
           TRIES: 1
+          NOCOUNT: 1
         run: bash .github/scripts/check-tile.sh "Germany – Bremen" "https://geodienste.bremen.de/wms_dop_lb?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=dop10_2025_HB,dop10_2025_BHV&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=980228.4507291019,6996739.821111892,980839.9469553833,6997351.317338174&WIDTH=256&HEIGHT=256"
       - name: Germany – Hamburg
         if: ${{ !cancelled() }}
         timeout-minutes: 10
-        # this server does not accept connections from GitHub's servers (it works for users):
-        # shown on the run page, but it never fails the run or sends an e-mail
         continue-on-error: true
+        # this server does not accept connections from GitHub's servers (it works for users): never counted
         env:
           TRIES: 1
+          NOCOUNT: 1
         run: bash .github/scripts/check-tile.sh "Germany – Hamburg" "https://geodienste.hamburg.de/wms_dop_zeitreihe_unbelaubt?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=dop_zeitreihe_unbelaubt&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=1112311.6356058866,7085406.773922698,1112923.131832168,7086018.2701489795&WIDTH=256&HEIGHT=256&TIME=2026"
       - name: Germany – Hesse
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Germany – Hesse" "https://www.gds-srv.hessen.de/cgi-bin/lika-services/ogc-free-images.ows?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=he_dop_rgb&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=966164.0375246294,6465349.600473347,966775.5337509108,6465961.096699629&WIDTH=256&HEIGHT=256"
       - name: Germany – Lower Saxony
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Germany – Lower Saxony" "https://opendata.lgln.niedersachsen.de/doorman/noauth/dop_wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ni_dop20&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=1082959.816744376,6868325.613592797,1083571.3129706574,6868937.109819079&WIDTH=256&HEIGHT=256"
       - name: Germany – NRW
         if: ${{ !cancelled() }}
         timeout-minutes: 10
-        # this server does not accept connections from GitHub's servers (it works for users):
-        # shown on the run page, but it never fails the run or sends an e-mail
         continue-on-error: true
+        # this server does not accept connections from GitHub's servers (it works for users): never counted
         env:
           TRIES: 1
+          NOCOUNT: 1
         run: bash .github/scripts/check-tile.sh "Germany – NRW" "https://www.wms.nrw.de/geobasis/wms_nw_dop?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=nw_dop_rgb&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=774765.7186985463,6609662.70987576,775377.2149248277,6610274.2061020415&WIDTH=256&HEIGHT=256"
       - name: Germany – Rhineland-Palatinate
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Germany – Rhineland-Palatinate" "https://geo4.service24.rlp.de/wms/rp_dop20.fcgi?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=rp_dop20&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=920913.3167798035,6445781.7212323425,921524.8130060849,6446393.217458624&WIDTH=256&HEIGHT=256"
       - name: Germany – Saarland
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Germany – Saarland" "https://geoportal.saarland.de/freewms/truedop?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=sl_dop20_rgb&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=778434.6960562356,6314310.032581839,779046.192282517,6314921.528808121&WIDTH=256&HEIGHT=256"
       - name: Germany – Saxony
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Germany – Saxony" "https://geodienste.sachsen.de/wms_geosn_dop-rgb/guest?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=sn_dop_020&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=1528740.5657035261,6629842.085343047,1529352.0619298075,6630453.581569329&WIDTH=256&HEIGHT=256"
       - name: Germany – Thuringia
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Germany – Thuringia" "https://www.geoproxy.geoportal-th.de/geoproxy/services/DOP?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=th_dop&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=1227272.9261467904,6617000.664591138,1227884.4223730718,6617612.16081742&WIDTH=256&HEIGHT=256"
       - name: Italy – AGEA 2022 (6 regions)
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Italy – AGEA 2022 (6 regions)" "https://geoportale.agea.gov.it/image/rest/services/AgEA/Ortofoto_AgEA_2022/ImageServer/tile/16/23888/34816"
       - name: Italy – AGEA 2023 (7 regions)
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Italy – AGEA 2023 (7 regions)" "https://geoportale.agea.gov.it/image/rest/services/AgEA/Ortofoto_AgEA_2023/ImageServer/tile/16/24353/35040"
       - name: Italy – AGEA 2024 (7 regions)
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Italy – AGEA 2024 (7 regions)" "https://geoportale.agea.gov.it/image/rest/services/AgEA/Ortofoto_AgEA_2024/ImageServer/tile/16/23454/34440"
       - name: Italy – Aosta Valley
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Italy – Aosta Valley" "https://servizisct.regione.vda.it/ows/public/WMS_Ortofoto2024?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Ortofoto_2024&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=813901.4771805555,5738280.58742475,814512.9734068369,5738892.083651032&WIDTH=256&HEIGHT=256"
       - name: Italy – Apulia
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Italy – Apulia" "https://webapps.sit.puglia.it/arcgis/rest/services/BaseMaps/Ortofoto2023/ImageServer/exportImage?bbox=1877293.4146839306,5030779.45361716,1877904.910910212,5031390.949843442&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image"
       - name: Italy – Emilia-Romagna
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Italy – Emilia-Romagna" "https://servizigis.regione.emilia-romagna.it/wms/agea2023_rgb?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Agea2023_RGB&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=1262128.2110448293,5541990.298788418,1262739.7072711107,5542601.7950147&WIDTH=256&HEIGHT=256"
       - name: Italy – Sicily
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Italy – Sicily" "https://map.sitr.regione.sicilia.it/gis/rest/services/ortofoto/ortofoto_2019_20cm_sicilia/ImageServer/exportImage?bbox=1678557.141142469,4509784.668825398,1679168.6373687503,4510396.16505168&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image"
       - name: Italy – South Tyrol
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Italy – South Tyrol" "https://geoservices.buergernetz.bz.it/mapproxy/p_bz-Orthoimagery/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Aerial-2023-RGB&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=1263962.6997236758,5859968.336454752,1264574.1959499572,5860579.832681034&WIDTH=256&HEIGHT=256"
       - name: Moldova
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Moldova" "https://geodata.gov.md/geoserver/ows?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=orthophoto:Ortofoto_2016_RM&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=3209132.1955248415,5945577.808134149,3209743.691751123,5946189.304360431&WIDTH=256&HEIGHT=256"
       - name: Netherlands
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Netherlands" "https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=Actueel_orthoHR&STYLE=&FORMAT=image/jpeg&TILEMATRIXSET=OGC:1.0:GoogleMapsCompatible&TILEMATRIX=16&TILEROW=21536&TILECOL=33658"
       - name: Portugal (DGT)
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Portugal (DGT)" "https://cartografia.dgterritorio.gov.pt/wms/ortos2025?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Ortos2025-RGB&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=-1017529.7205322646,4681615.108410475,-1016918.2243059832,4682226.604636757&WIDTH=256&HEIGHT=256"
       - name: Slovakia
         if: ${{ !cancelled() }}
         timeout-minutes: 10
-        # this server does not accept connections from GitHub's servers (it works for users):
-        # shown on the run page, but it never fails the run or sends an e-mail
         continue-on-error: true
+        # this server does not accept connections from GitHub's servers (it works for users): never counted
         env:
           TRIES: 1
+          NOCOUNT: 1
         run: bash .github/scripts/check-tile.sh "Slovakia" "https://zbgisws.skgeodesy.sk/zbgis_ortofoto_wms/service.svc/get?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=1&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=1904199.24864031,6130249.668471134,1904810.7448665914,6130861.164697416&WIDTH=256&HEIGHT=256"
       - name: Spain (IGN PNOA)
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Spain (IGN PNOA)" "https://www.ign.es/wmts/pnoa-ma?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=OI.OrthoimageCoverage&STYLE=default&FORMAT=image/jpeg&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX=16&TILEROW=24711&TILECOL=32093"
       - name: Spain – Barcelona (ICGC)
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Spain – Barcelona (ICGC)" "https://geoserveis.icgc.cat/servei/catalunya/orto-territorial/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ortofoto_10cm_color_2020&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=241541.00938115641,5068692.2196466075,242152.50560743784,5069303.715872889&WIDTH=256&HEIGHT=256"
       - name: Sweden – Gothenburg
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Sweden – Gothenburg" "https://opengeodata.goteborg.se/services/ortofoto/wms/v1?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=orto&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=1331838.780840911,7905423.213366068,1332450.2770671924,7906034.70959235&WIDTH=256&HEIGHT=256"
       - name: Switzerland
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Switzerland" "https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/16/34123/23064.jpeg"
+      - name: Decide (e-mail only after 3 days in a row)
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/watchdog-decide.py
+      - name: Save the counts of failed days
+        if: ${{ always() }}
+        uses: actions/cache/save@v6
+        with:
+          path: watchdog-state.json
+          key: watchdog-state-${{ github.job }}-${{ github.run_id }}
 
   world:
     name: Rest of the world
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Restore the counts of failed days
+        uses: actions/cache/restore@v6
+        with:
+          path: watchdog-state.json
+          key: watchdog-state-${{ github.job }}-${{ github.run_id }}
+          restore-keys: watchdog-state-${{ github.job }}-
       - name: Canada – Coquitlam
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Canada – Coquitlam" "https://geodata.coquitlam.ca/arcgis/rest/services/CachedServices/Imagery_2025/MapServer/tile/16/22427/10414"
       - name: Canada – Delta
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Canada – Delta" "https://maps.delta.ca/orthophotos/rest/services/Orthophotography/2022/ImageServer/exportImage?bbox=-13699349.95738243,6289238.687304302,-13698738.461156148,6289850.183530584&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image"
       - name: Canada – Maple Ridge
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Canada – Maple Ridge" "https://geoservices.mapleridge.ca/image/rest/services/Orthoimagery/2025_7_5cm/ImageServer/exportImage?bbox=-13647984.27437479,6311864.047676713,-13647372.77814851,6312475.543902995&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image"
       - name: Canada – Ontario
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Canada – Ontario" "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_Imagery/Ontario_Imagery_Web_Map_Service/MapServer/tile/16/23917/18316"
       - name: Canada – Quebec
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Canada – Quebec" "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Continue/Imagerie_GQ/default/GoogleMapsCompatibleExt2:epsg:3857/16/23100/19804.jpg"
       - name: Canada – Saskatchewan
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Canada – Saskatchewan" "https://gis.saskatchewan.ca/imagery/rest/services/SGIC_Public_Orthophotos/ImageServer/exportImage?bbox=-11874645.218158701,6823686.389074254,-11874033.72193242,6824297.885300536&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image"
       - name: USA – Connecticut
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – Connecticut" "https://cteco.uconn.edu/ctraster/rest/services/images/Ortho_2023_tiled/ImageServer/tile/16/24385/19536"
       - name: USA – Delaware
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – Delaware" "https://imagery.firstmap.delaware.gov/imagery/rest/services/DE_Imagery/DE_Imagery_2024/ImageServer/tile/16/25009/19019"
       - name: USA – Kansas
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – Kansas" "https://services.kgs.ku.edu/arcgis7/rest/services/IMAGERY_STATEWIDE/NG911_Imagery_2024/ImageServer/exportImage?bbox=-10651041.2693696,4728088.821607863,-10650429.77314332,4728700.317834144&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image"
       - name: USA – Maine
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – Maine" "https://gis.maine.gov/image/rest/services/Regional/orthoRegional/ImageServer/exportImage?bbox=-7767836.562452752,5513249.976153192,-7767225.06622647,5513861.472379474&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image"
       - name: USA – Maryland
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – Maryland" "https://mdgeodata.md.gov/imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=-8515084.950968634,4718304.881987358,-8514473.454742353,4718916.37821364&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image"
       - name: USA – Massachusetts
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – Massachusetts" "https://tiles.arcgis.com/tiles/hGdibHYSPO59RG1h/arcgis/rest/services/orthos2023/MapServer/tile/16/24239/19832"
       - name: USA – Minnesota
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – Minnesota" "https://imageserver.gisdata.mn.gov/cgi-bin/mncomp?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=mncomp&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=-10293315.976994975,5468610.751634649,-10292704.480768694,5469222.247860931&WIDTH=256&HEIGHT=256"
       - name: USA – Missouri
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – Missouri" "https://stateimagery.msdis.missouri.edu/arcgis/rest/services/Missouri_6inch_Statewide_2023_2024_Dynamic/ImageServer/exportImage?bbox=-10260906.677002061,4660824.236716907,-10260295.18077578,4661435.732943188&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image"
       - name: USA – New Hampshire
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – New Hampshire" "https://nhgeodata.unh.edu/image/services/ImageServices/NH_2021_2022_6in_RGB/ImageServer/WMSServer?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=NH_2021_2022_6in_RGB&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=-7964126.8510890845,5343254.02524696,-7963515.354862803,5343865.521473242&WIDTH=256&HEIGHT=256"
       - name: USA – New Jersey
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – New Jersey" "https://maps.nj.gov/arcgis/rest/services/Basemap/Orthos_Natural_2020_NJ_WM/MapServer/tile/16/24758/19157"
       - name: USA – New York
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – New York" "https://orthos.its.ny.gov/arcgis/services/wms/Latest/MapServer/WMSServer?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=0,1,2,3&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=-8210559.830280492,5258867.546020125,-8209948.33405421,5259479.042246407&WIDTH=256&HEIGHT=256"
       - name: USA – North Carolina
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – North Carolina" "https://services.nconemap.gov/secure/rest/services/Imagery/Orthoimagery_Latest/ImageServer/exportImage?bbox=-8754179.975444665,4270078.148123086,-8753568.479218384,4270689.644349368&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image"
       - name: USA – Ohio
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – Ohio" "https://maps.ohio.gov/image/rest/services/osip_most_current_cache/MapServer/tile/16/24819/17658"
       - name: USA – Oregon
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – Oregon" "https://imagery.oregonexplorer.info/arcgis/rest/services/OSIP_2024/OSIP_2024_WM/ImageServer/exportImage?bbox=-13696292.476251021,5611700.8685845,-13695680.98002474,5612312.364810782&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image"
       - name: USA – Pennsylvania
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – Pennsylvania" "https://apps.pasda.psu.edu/arcgis/services/PEMAImagery2021_2023/MapServer/WMSServer?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=2&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=-8559112.679260897,4904199.734776908,-8558501.183034616,4904811.231003189&WIDTH=256&HEIGHT=256"
       - name: USA – Philadelphia
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – Philadelphia" "https://tiles.arcgis.com/tiles/fLeGjb7u4uXqeF9q/arcgis/rest/services/CityImagery_2024_1in/MapServer/tile/16/24821/19084"
       - name: USA – Rhode Island
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – Rhode Island" "https://maps.edc.uri.edu/rigis/rest/services/IMG/RI_202603_RGB_3in_web/ImageServer/exportImage?bbox=-7950062.437884612,5134122.315858719,-7949450.94165833,5134733.812085001&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image"
       - name: USA – San Francisco
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – San Francisco" "https://tile.sf.gov/api/tiles/p2025_rgb8cm/16/10482/25331"
       - name: USA – Vermont
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – Vermont" "https://maps.vcgi.vermont.gov/arcgis/rest/services/EGC_services/IMG_VCGI_CLR_WM_CACHE/ImageServer/tile/16/23764/19555"
       - name: USA – Virginia
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – Virginia" "https://vginmaps.vdem.virginia.gov/arcgis/rest/services/VBMP_Imagery/MostRecentImagery_WGS/MapServer/tile/16/25385/18671"
       - name: USA – Washington DC
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – Washington DC" "https://imagery.dcgis.dc.gov/dcgis/rest/services/Ortho/Ortho_2025/ImageServer/exportImage?bbox=-8575011.581144214,4707297.949914294,-8574400.084917933,4707909.446140576&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image"
       - name: USA – whole country (NAIP)
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – whole country (NAIP)" "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox=-10528742.024113318,4735426.776323239,-10528130.527887037,4736038.272549521&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image"
       - name: USA – Wisconsin
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "USA – Wisconsin" "https://dnrmaps.wi.gov/arcgis_image/rest/services/DW_Imagery/EN_Image_Basemap_Latest_Leaf_Off/ImageServer/exportImage?bbox=-9950266.594051104,5323074.649779675,-9949655.097824823,5323686.146005956&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image"
       - name: Brazil – Rio de Janeiro
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Brazil – Rio de Janeiro" "https://pgeo3.rio.rj.gov.br/arcgis/rest/services/Imagens/Mosaico_2024/ImageServer/exportImage?bbox=-4806971.834798165,-2620872.825842124,-4806360.338571883,-2620261.3296158426&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image"
       - name: Brazil – São Paulo
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Brazil – São Paulo" "https://raster.geosampa.prefeitura.sp.gov.br/geoserver/geoportal/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTO_RGB_2020&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=-5191602.961129172,-2699144.3428061423,-5190991.46490289,-2698532.846579861&WIDTH=256&HEIGHT=256"
       - name: Uruguay
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Uruguay" "https://mapas.ide.uy/geoserver-raster/ortofotos/ows?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ortofoto_nacional&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=-6232369.53826013,-3726458.002958913,-6231758.042033848,-3725846.5067326315&WIDTH=256&HEIGHT=256"
       - name: Hong Kong
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Hong Kong" "https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/imagery/WGS84/16/53553/28601.png"
       - name: Japan (GSI)
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Japan (GSI)" "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/16/58211/25806.jpg"
       - name: South Africa – Cape Town
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "South Africa – Cape Town" "https://cityimg.capetown.gov.za/erdas-iws/ogc/wms/GeoSpatial%20Datasets?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Aerial%20Imagery_Aerial%20Imagery%202025Jan&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX=2050346.8467215672,-4018753.1991214273,2050958.3429478486,-4018141.702895146&WIDTH=256&HEIGHT=256"
       - name: Australia – ACT (Canberra)
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Australia – ACT (Canberra)" "https://tiles.arcgis.com/tiles/E5n4f1VY84i0xSjy/arcgis/rest/services/ACT_Aerial_Imagery_Current_3857/MapServer/tile/16/39639/59916"
       - name: Australia – New South Wales
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Australia – New South Wales" "https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer/tile/16/39315/60257"
       - name: Australia – Queensland
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Australia – Queensland" "https://spatial-img.information.qld.gov.au/arcgis/rest/services/Basemaps/LatestStateProgram_AllUsers/ImageServer/tile/16/37972/60625"
       - name: Australia – Tasmania
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        continue-on-error: true
         run: bash .github/scripts/check-tile.sh "Australia – Tasmania" "https://services.thelist.tas.gov.au/arcgis/rest/services/Basemaps/Orthophoto/MapServer/tile/16/41425/59588"
+      - name: Decide (e-mail only after 3 days in a row)
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/watchdog-decide.py
+      - name: Save the counts of failed days
+        if: ${{ always() }}
+        uses: actions/cache/save@v6
+        with:
+          path: watchdog-state.json
+          key: watchdog-state-${{ github.job }}-${{ github.run_id }}
